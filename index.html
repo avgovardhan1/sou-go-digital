@@ -631,7 +631,7 @@ body::after{display:none!important}
 <header><div class="w"><div class="bar">
 <a class="logo" href="#home"><svg aria-hidden="true"><use href="#lg"/></svg><span>Sou<b>Go</b> Digital</span></a>
 <nav id="nav" aria-label="Main"></nav>
-<div class="acts"><a class="btn sm" href="#contact">Start a project</a><button class="ib" id="mb" aria-expanded="false">Menu</button></div>
+<div class="acts"><a class="btn sm" href="/pay/" aria-label="Make a payment">Pay Now</a><a class="btn sm" href="#contact">Start a project</a><button class="ib" id="mb" aria-expanded="false">Menu</button></div>
 </div></div></header>
 <main class="w" id="mainx"></main>
 <footer class="ft"><div class="w" id="ftx"></div></footer>
@@ -938,7 +938,7 @@ $("mainx").innerHTML=PG.map(p=>`<section class="pg" id="${p}">${H[p]()}</section
 $("nav").innerHTML=NAV.map(p=>{const l=`<a href="#${p}" data-p="${p}">${p[0].toUpperCase()+p.slice(1)}</a>`;return p==="services"?`<div class="dd">${l}<button class="dd-toggle" type="button" aria-label="Show services" aria-expanded="false">⌄</button><div class="dm">${SV.map((x,i)=>`<a href="#s-${SLUG[i]}">${x[2]}</a>`).join("")}</div></div>`:l}).join("");
 $("ftx").innerHTML=`<div class="fg"><div><a class="logo" href="#home"><svg aria-hidden="true"><use href="#lg"/></svg><span>Sou<b>Go</b> Digital</span></a><p style="color:var(--mut);margin-top:14px">Premium websites, marketing and automation that help your business go further.</p>${nl()}</div>
 <div><h3>Pages</h3>${PG.slice(0,3).map(p=>`<a href="#${p}">${p[0].toUpperCase()+p.slice(1)}</a>`).join("")}</div>
-<div><h3>Company</h3><a href="#insights">Insights</a><a href="#guides">Free guides</a><a href="#team">Our team</a><a href="#pricing">Pricing</a><a href="#about">About</a><a href="#contact">Contact</a><a href="#book">Book a call</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms of service</a></div>
+<div><h3>Company</h3><a href="#insights">Insights</a><a href="#guides">Free guides</a><a href="#team">Our team</a><a href="#pricing">Pricing</a><a href="#about">About</a><a href="#contact">Contact</a><a href="#book">Book a call</a><a href="#privacy">Privacy policy</a><a href="#terms">Terms of service</a><a href="/pay/">Make a payment</a></div>
 <div><h3>Services</h3><a href="#s-website-development">Website Development</a><a href="#s-seo-services">SEO Services</a><a href="#s-google-ads">Google Ads</a><a href="#s-web-hosting">Web Hosting</a></div></div><div style="margin-top:24px;padding-top:18px;border-top:1px solid var(--line);color:var(--mut);font-size:.92rem">Company email: <a href="mailto:digitalsougo@gmail.com" style="color:var(--tx)">digitalsougo@gmail.com</a></div>
 <div class="cp"><span>© ${new Date().getFullYear()} SouGo Digital. Websites that go further.</span><a href="#home" style="color:var(--mut)">Back to top ↑</a></div><div class="gw" aria-hidden="true">SouGo Digital</div>`;
 
