@@ -1,1 +1,47 @@
-
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101a2c"><meta name="description" content="Secure UPI payments to SouGo Digital.">
+  <title>Make a Payment | SouGo Digital</title><link rel="stylesheet" href="assets/style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
+  <script src="assets/app.js" defer></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="../"><span class="brand-mark">S</span><span>SouGo <b>Digital</b></span></a><span class="secure"><i></i> Secure UPI payment</span></header>
+<main class="shell">
+  <section class="intro"><p class="eyebrow">SIMPLE · DIRECT · SECURE</p><h1>Make your payment<br><em>with confidence.</em></h1><p class="sub">Enter your details, generate your payment QR and submit your UPI reference number.</p></section>
+  <section class="layout">
+    <form id="paymentForm" class="panel form-panel">
+      <div class="panel-head"><div><p class="eyebrow">PAYMENT DETAILS</p><h2>Customer information</h2></div><span class="step">01</span></div>
+      <label>Full name<input name="customerName" autocomplete="name" maxlength="80" required placeholder="Enter your name"></label>
+      <label>Mobile number<input name="phone" autocomplete="tel" inputmode="tel" maxlength="20" required placeholder="10-digit mobile number"></label>
+      <label>Email address <small>Optional</small><input name="email" autocomplete="email" type="email" maxlength="120" placeholder="you@example.com"></label>
+      <label>Payment description<input name="description" maxlength="120" placeholder="What is this payment for?"></label>
+      <label>Amount (INR)<div class="amount-input"><span>₹</span><input name="amount" type="number" min="1" max="500000" step="0.01" required placeholder="0.00"></div></label>
+      <button class="btn primary" type="submit" id="createBtn">Continue to payment <span>→</span></button>
+      <p class="fine">Payments are made directly through your UPI app. Do not share your UPI PIN or OTP with anyone.</p>
+      <p class="message" id="formMessage" role="status"></p>
+    </form>
+    <section class="panel pay-panel" id="payPanel">
+      <div class="panel-head"><div><p class="eyebrow">PAYMENT WINDOW</p><h2>Your payment</h2></div><span class="step">02</span></div>
+      <div id="emptyState" class="empty"><div class="empty-icon">₹</div><h3>Your QR appears here</h3><p>Complete the details to create a payment request.</p></div>
+      <div id="paymentState" hidden>
+        <div class="amount-display"><span>AMOUNT TO PAY</span><strong id="displayAmount">₹0.00</strong></div>
+        <div class="qr-wrap"><div id="qrcode"></div></div>
+        <p class="qr-caption">Scan with any UPI app</p>
+        <div class="upi-line"><span id="upiText">UPI ID</span><button type="button" class="copy-btn" id="copyUpi">Copy</button></div>
+        <a class="btn primary pay-link" id="upiPay" href="#">Open UPI app <span>↗</span></a>
+        <div class="reference"><span>PAYMENT REFERENCE</span><b id="paymentId"></b></div>
+        <form id="utrForm" class="utr-form"><label>UPI transaction ID / UTR<input name="utr" maxlength="40" required placeholder="Enter UTR after paying"></label><button class="btn dark" type="submit" id="utrBtn">Submit payment reference</button></form>
+        <div id="submittedState" class="notice" hidden><b>Reference submitted</b><span>Your payment is awaiting manual verification. Keep your reference number safe.</span></div>
+        <button type="button" class="text-btn" id="checkStatus">Check payment status</button>
+        <p class="fine">Submitting a UTR does not confirm payment. SouGo Digital verifies the transaction against its bank statement.</p>
+      </div>
+    </section>
+  </section>
+  <section class="trust-row"><span>🔒 Protected connection</span><span>✓ UPI payment</span><span>✓ Manual verification</span></section>
+</main>
+<footer><span>© <span id="year"></span> SouGo Digital</span><a href="admin.html">Admin access</a></footer>
+<div class="toast" id="toast" role="status"></div>
+</body></html>
