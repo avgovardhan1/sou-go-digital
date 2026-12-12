@@ -1,4 +1,355 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#FBFAFF"><title>Admin Portal | SouGo Digital</title><link rel="stylesheet" href="assets/style.css"><script src="assets/admin.js" defer></script></head>
-<body><header class="topbar"><a class="brand-image" href="../" aria-label="SouGo Digital home"><img src="assets/sougo-logo.webp" alt="SouGo Digital"></a><div class="topbar-right"><span class="secure"><i></i> Private admin portal</span><a class="back-link" href="index.html">← Customer payment page</a></div></header>
-<main class="admin-shell"><section id="loginView" class="panel login-panel"><p class="eyebrow">RESTRICTED AREA / 01</p><h1>Welcome <em>back.</em></h1><p class="sub">Sign in to review payment submissions and manage verification.</p><form id="loginForm"><label>Admin password<input type="password" name="password" autocomplete="current-password" required maxlength="256" placeholder="Enter your admin password"></label><button class="btn primary" type="submit" id="loginBtn">Sign in securely <span>↗</span></button><p class="message" id="loginMessage" role="status"></p></form><p class="fine">This area is restricted to authorised SouGo Digital administrators.</p></section>
-<section id="dashboardView" hidden><div class="dash-head"><div><p class="eyebrow">PAYMENT OPERATIONS / OVERVIEW</p><h1>Payment <em>dashboard.</em></h1><p class="panel-sub">Review each submitted UTR against your bank statement before approving.</p></div><button class="btn outline" id="logoutBtn">Sign out <span>↗</span></button></div><div class="admin-highlights"><div><small>WORKSPACE</small><b>SouGo Digital</b><span>Direct UPI collections</span></div><div><small>VERIFICATION</small><b>Manual review</b><span>Approve only after bank confirmation</span></div><div><small>SECURITY</small><b>Protected session</b><span>CSRF-protected admin actions</span></div></div><div class="toolbar"><div><b>Payment submissions</b><span>Search, filter and review customer payment references.</span></div><div class="filters"><input id="paymentSearch" type="search" placeholder="Search ID, name or UTR" aria-label="Search payments"><select id="statusFilter"><option value="">All payments</option><option value="created">Created</option><option value="pending_verification">Pending verification</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select><button class="btn outline small" id="exportBtn">↓ Export CSV</button><button class="btn dark small" id="refreshBtn">↻ Refresh</button></div></div><div class="table-wrap"><table><thead><tr><th>PAYMENT</th><th>CUSTOMER</th><th>AMOUNT</th><th>UTR</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody id="paymentsBody"><tr><td colspan="6">Loading payments…</td></tr></tbody></table></div><p class="admin-note">Important: UPI intent and customer-submitted UTRs do not prove settlement. Verify the credit in your bank / merchant statement before approving.</p><p class="message" id="dashMessage" role="status"></p></section></main><footer><span>© <span id="year"></span> SouGo Digital. All rights reserved.</span><span>Secure admin portal</span></footer><div class="toast" id="toast" role="status"></div></body></html>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FBFAFF">
+  <title>Admin Portal | SouGo Digital</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <script src="assets/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand-image" href="../" aria-label="SouGo Digital home">
+      <img src="assets/sougo-logo.webp" alt="SouGo Digital">
+    </a>
+    <div class="topbar-right">
+      <span class="secure"><i></i> Private admin portal</span>
+      <a class="back-link" href="index.html">← Customer payment page</a>
+    </div>
+  </header>
+
+  <main class="admin-shell">
+
+    <!-- ADMIN LOGIN -->
+    <section id="loginView" class="panel login-panel">
+      <p class="eyebrow">RESTRICTED AREA / 01</p>
+      <h1>Welcome <em>back.</em></h1>
+      <p class="sub">Sign in to securely manage your payment operations.</p>
+
+      <form id="loginForm">
+        <label>
+          Admin password
+          <input
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            required
+            maxlength="256"
+            placeholder="Enter your admin password"
+          >
+        </label>
+
+        <button class="btn primary" type="submit" id="loginBtn">
+          Sign in securely <span>↗</span>
+        </button>
+
+        <p class="message" id="loginMessage" role="status"></p>
+      </form>
+
+      <p class="fine">
+        This area is restricted to authorised SouGo Digital administrators.
+      </p>
+    </section>
+
+    <!-- ADMIN DASHBOARD -->
+    <section id="dashboardView" hidden>
+
+      <div class="dash-head">
+        <div>
+          <p class="eyebrow">PAYMENT OPERATIONS / OVERVIEW</p>
+          <h1>Payment <em>dashboard.</em></h1>
+          <p class="panel-sub">
+            Monitor collections, review UTR submissions and manage payment records.
+          </p>
+        </div>
+
+        <button class="btn outline" id="logoutBtn" type="button">
+          Sign out <span>↗</span>
+        </button>
+      </div>
+
+      <!-- OVERVIEW -->
+      <div class="admin-highlights">
+        <div>
+          <small>BUSINESS</small>
+          <b>SouGo Digital</b>
+          <span>Payment operations</span>
+        </div>
+
+        <div>
+          <small>VERIFICATION</small>
+          <b>Manual review</b>
+          <span>Verify bank credits before approval</span>
+        </div>
+
+        <div>
+          <small>SECURITY</small>
+          <b>Protected session</b>
+          <span>Secure administrator access</span>
+        </div>
+      </div>
+
+      <!-- ANALYTICS -->
+      <section class="panel" id="analyticsSection">
+        <div class="toolbar">
+          <div>
+            <b>Revenue overview</b>
+            <span>Collection performance and payment activity.</span>
+          </div>
+
+          <button class="btn outline small" id="refreshAnalyticsBtn" type="button">
+            ↻ Refresh analytics
+          </button>
+        </div>
+
+        <div class="admin-highlights analytics-grid">
+          <div>
+            <small>TOTAL COLLECTIONS</small>
+            <b id="totalRevenue">—</b>
+            <span>Approved payments</span>
+          </div>
+
+          <div>
+            <small>TODAY</small>
+            <b id="todayRevenue">—</b>
+            <span>Today's approved revenue</span>
+          </div>
+
+          <div>
+            <small>THIS WEEK</small>
+            <b id="weeklyRevenue">—</b>
+            <span>Approved revenue this week</span>
+          </div>
+
+          <div>
+            <small>THIS MONTH</small>
+            <b id="monthlyRevenue">—</b>
+            <span>Approved revenue this month</span>
+          </div>
+        </div>
+
+        <p class="message" id="analyticsMessage" role="status"></p>
+      </section>
+
+      <!-- PAYMENT MANAGEMENT -->
+      <section class="panel" id="paymentsSection">
+        <div class="toolbar">
+          <div>
+            <b>Payment submissions</b>
+            <span>Search, filter and review customer payment references.</span>
+          </div>
+
+          <div class="filters">
+            <input
+              id="paymentSearch"
+              type="search"
+              placeholder="Search ID, name, phone or UTR"
+              aria-label="Search payments"
+            >
+
+            <select id="statusFilter" aria-label="Filter payment status">
+              <option value="">All payments</option>
+              <option value="created">Created</option>
+              <option value="pending_verification">Pending verification</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+
+            <button class="btn outline small" id="exportBtn" type="button">
+              ↓ Export CSV
+            </button>
+
+            <button class="btn dark small" id="refreshBtn" type="button">
+              ↻ Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>PAYMENT</th>
+                <th>CUSTOMER</th>
+                <th>AMOUNT</th>
+                <th>UTR</th>
+                <th>STATUS</th>
+                <th>ACTION</th>
+              </tr>
+            </thead>
+
+            <tbody id="paymentsBody">
+              <tr>
+                <td colspan="6">Loading payments…</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="admin-note">
+          Important: A customer-submitted UTR is not proof of settlement.
+          Verify the credit in your bank statement before approving.
+        </p>
+
+        <p class="message" id="dashMessage" role="status"></p>
+      </section>
+
+      <!-- CUSTOMER HISTORY -->
+      <section class="panel" id="customersSection">
+        <div class="toolbar">
+          <div>
+            <b>Customer records</b>
+            <span>Customer details and payment history.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>CUSTOMER</th>
+                <th>PHONE</th>
+                <th>EMAIL</th>
+                <th>PAYMENTS</th>
+                <th>TOTAL PAID</th>
+              </tr>
+            </thead>
+
+            <tbody id="customersBody">
+              <tr>
+                <td colspan="5">Customer records will appear here.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- REFUND TRACKING -->
+      <section class="panel" id="refundsSection">
+        <div class="toolbar">
+          <div>
+            <b>Refund tracking</b>
+            <span>Record and monitor refunds processed manually outside this system.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>REFUND ID</th>
+                <th>PAYMENT ID</th>
+                <th>AMOUNT</th>
+                <th>STATUS</th>
+                <th>REFERENCE</th>
+                <th>DATE</th>
+              </tr>
+            </thead>
+
+            <tbody id="refundsBody">
+              <tr>
+                <td colspan="6">Refund records will appear here.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- AUDIT LOG -->
+      <section class="panel" id="auditSection">
+        <div class="toolbar">
+          <div>
+            <b>Admin activity log</b>
+            <span>Track important payment administration actions.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>DATE</th>
+                <th>PAYMENT ID</th>
+                <th>ACTION</th>
+                <th>USER</th>
+                <th>DETAILS</th>
+              </tr>
+            </thead>
+
+            <tbody id="auditBody">
+              <tr>
+                <td colspan="5">Activity records will appear here.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- NOTIFICATIONS -->
+      <section class="panel" id="notificationsSection">
+        <div class="toolbar">
+          <div>
+            <b>Notification activity</b>
+            <span>Email and WhatsApp notification delivery records.</span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>DATE</th>
+                <th>PAYMENT ID</th>
+                <th>CHANNEL</th>
+                <th>RECIPIENT</th>
+                <th>EVENT</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+
+            <tbody id="notificationsBody">
+              <tr>
+                <td colspan="6">Notification records will appear here.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p class="admin-note">
+          Email and WhatsApp delivery require a configured notification provider.
+          These records do not mean a message has been sent unless the provider confirms it.
+        </p>
+      </section>
+
+      <!-- REPORTS -->
+      <section class="panel" id="reportsSection">
+        <div class="toolbar">
+          <div>
+            <b>Reports and exports</b>
+            <span>Download payment records for your business reporting.</span>
+          </div>
+
+          <button class="btn outline small" id="exportAllBtn" type="button">
+            ↓ Download payment report
+          </button>
+        </div>
+
+        <p class="admin-note">
+          Keep a separate secure backup of your payment database.
+          A CSV export is not a complete database backup.
+        </p>
+      </section>
+
+    </section>
+  </main>
+
+  <footer>
+    <span>© <span id="year"></span> SouGo Digital. All rights reserved.</span>
+    <span>Secure admin portal</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+</body>
+</html>
