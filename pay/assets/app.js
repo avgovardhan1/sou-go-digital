@@ -15,3 +15,25 @@ $('#newPayment').addEventListener('click',()=>{if(countdownTimer)clearInterval(c
 $('#copyUpi').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#upiText').textContent);toast('UPI ID copied')}catch{toast('Please copy the UPI ID manually')}});
 $('#utrForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentPayment)return;if(Number(currentPayment.expiresAt)<=Math.floor(Date.now()/1000)){expirePayment();return;}const btn=$('#utrBtn'),utr=new FormData(e.currentTarget).get('utr').trim();btn.disabled=true;btn.textContent='Submitting…';try{await api(`/api/payments/${encodeURIComponent(currentPayment.paymentId)}/utr`,{method:'POST',body:JSON.stringify({utr})});$('#utrForm').hidden=true;$('#submittedState').hidden=false;toast('Reference submitted for verification')}catch(err){toast(err.message)}finally{btn.disabled=false;btn.textContent='Submit payment reference'}});
 $('#checkStatus').addEventListener('click',async()=>{if(!currentPayment)return;try{const d=await api(`/api/payments/${encodeURIComponent(currentPayment.paymentId)}`);const p=d.payment;if(p.status==='created'&&p.expires_at&&Number(p.expires_at)<=Math.floor(Date.now()/1000)){expirePayment();return;}const labels={created:'Payment created — awaiting UTR submission',pending_verification:'Pending manual verification',approved:'Payment approved',rejected:'Payment rejected'};toast(labels[p.status]||p.status);if(p.status==='approved'&&p.receipt_number){$('#submittedState').innerHTML=`<b>Payment approved</b><span>Receipt: ${p.receipt_number}. You may print this page as your payment record.</span>`;$('#submittedState').hidden=false;}}catch(err){toast(err.message)}});
+
+// SouGo checkout enhancements: quick amounts, QR download and reference copying.
+const amountInput=$('#amountInput');
+document.querySelectorAll('[data-amount]').forEach(button=>button.addEventListener('click',()=>{
+  amountInput.value=button.dataset.amount;
+  document.querySelectorAll('[data-amount]').forEach(item=>item.classList.toggle('active',item===button));
+  amountInput.focus();
+}));
+amountInput.addEventListener('input',()=>document.querySelectorAll('[data-amount]').forEach(item=>item.classList.toggle('active',Number(item.dataset.amount)===Number(amountInput.value))));
+$('#downloadQr').addEventListener('click',()=>{
+  const canvas=$('#qrcode canvas');
+  const image=$('#qrcode img');
+  const data=canvas?canvas.toDataURL('image/png'):image?.src;
+  if(!data){toast('QR code is not ready yet');return;}
+  const link=document.createElement('a');link.href=data;link.download=`SouGo-payment-${currentPayment?.paymentId||'QR'}.png`;
+  document.body.appendChild(link);link.click();link.remove();toast('QR code downloaded');
+});
+$('#copyPaymentId').addEventListener('click',async()=>{
+  const value=$('#paymentId').textContent;
+  try{await navigator.clipboard.writeText(value);toast('Payment reference copied');}
+  catch{toast('Please copy the reference manually');}
+});
