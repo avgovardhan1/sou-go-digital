@@ -30,11 +30,13 @@
         <div class="amount-display"><span>AMOUNT TO PAY</span><strong id="displayAmount">₹0.00</strong></div>
         <div class="qr-wrap"><div id="qrcode"></div></div>
         <p class="qr-caption">Scan with any UPI app</p>
+        <div class="payment-countdown" id="paymentCountdown" role="status">Payment request expires in <b id="countdownValue">05:00</b></div>
         <div class="upi-line"><span id="upiText">UPI ID</span><button type="button" class="copy-btn" id="copyUpi">Copy</button></div>
         <a class="btn primary pay-link" id="upiPay" href="#">Open UPI app <span>↗</span></a>
         <div class="reference"><span>PAYMENT REFERENCE</span><b id="paymentId"></b></div>
         <form id="utrForm" class="utr-form"><label>UPI transaction ID / UTR<input name="utr" maxlength="40" required placeholder="Enter UTR after paying"></label><button class="btn dark" type="submit" id="utrBtn">Submit payment reference</button></form>
         <div id="submittedState" class="notice" hidden><b>Reference submitted</b><span>Your payment is awaiting manual verification. Keep your reference number safe.</span></div>
+        <div id="expiredState" class="notice expired-notice" hidden><b>Payment request expired</b><span>This QR and payment reference can no longer be used. Create a new payment request to continue.</span><button type="button" class="btn dark" id="newPayment">Create new payment</button></div>
         <button type="button" class="text-btn" id="checkStatus">Check payment status</button>
         <p class="fine">Submitting a UTR does not confirm payment. SouGo Digital verifies the transaction against its bank statement.</p>
       </div>
