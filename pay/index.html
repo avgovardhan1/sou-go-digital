@@ -34,7 +34,7 @@
       <div id="paymentState" hidden>
         <div class="payment-status-line"><span class="status-pulse"></span><span id="liveStatus">Payment request active</span><small>SECURE SESSION</small></div>
         <div class="amount-display"><span>AMOUNT TO PAY</span><strong id="displayAmount">₹0.00</strong><small>No additional SouGo platform fee</small></div>
-        <div class="qr-stage"><div class="qr-wrap"><div id="qrcode"></div></div><span class="qr-corner corner-tl"></span><span class="qr-corner corner-tr"></span><span class="qr-corner corner-bl"></span><span class="qr-corner corner-br"></span></div>
+        <div class="qr-stage" id="qr-stage"><div class="qr-wrap"><div id="qrcode"></div></div><span class="qr-corner corner-tl"></span><span class="qr-corner corner-tr"></span><span class="qr-corner corner-bl"></span><span class="qr-corner corner-br"></span></div>
         <p class="qr-caption">Open any UPI app and scan this QR code</p>
         <div class="payment-countdown" id="paymentCountdown" role="status"><span class="timer-icon">◷</span><span>QR expires in <b id="countdownValue">05:00</b></span><small>Complete payment before expiry</small></div>
         <div class="upi-line"><div><small>PAY DIRECTLY TO</small><b id="upiText">UPI ID</b></div><button type="button" class="copy-btn" id="copyUpi">Copy UPI ID</button></div>
@@ -44,6 +44,7 @@
         <div class="utr-intro"><b>Already completed the UPI payment?</b><span>Enter the UTR / transaction ID from your UPI app below.</span></div>
         <form id="utrForm" class="utr-form"><label>UPI transaction ID / UTR<input name="utr" maxlength="40" required placeholder="Enter your UTR number"></label><button class="btn dark" type="submit" id="utrBtn">Submit payment reference <span>→</span></button></form>
         <div id="submittedState" class="notice" hidden><b>Reference submitted successfully</b><span>Your payment is awaiting manual verification. Keep your UTR safe.</span></div>
+        <div id="finalPaymentState" class="notice" hidden></div>
         <div id="expiredState" class="notice expired-notice" hidden><b>Payment request expired</b><span>This QR and payment reference can no longer be used. Create a new payment request to continue.</span><button type="button" class="btn dark" id="newPayment">Create new payment <span>↗</span></button></div>
         <button type="button" class="text-btn" id="checkStatus">↻ Check payment status</button>
         <p class="fine">Submitting a UTR does not confirm payment. SouGo Digital verifies the transaction against its bank statement.</p>
