@@ -1,39 +1,541 @@
-const API='https://sougo-payment-system.avgovardhanreddy2002.workers.dev';
-const $=s=>document.querySelector(s);let currentPayment=null,countdownTimer=null;
-$('#year').textContent=new Date().getFullYear();
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),2600)}
-async function api(path,options={}){const r=await fetch(API+path,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok||d.ok===false)throw new Error(d.error||'Request failed. Please try again.');return d}
-$('#paymentForm').addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(e.currentTarget),btn=$('#createBtn');btn.disabled=true;btn.textContent='Creating payment…';$('#formMessage').textContent='';try{const amount=Number(f.get('amount'));if(!Number.isFinite(amount)||amount<1||amount>500000||Math.round(amount*100)!==amount*100)throw new Error('Enter a valid amount (₹1 to ₹5,00,000, up to 2 decimals).');const d=await api('/api/payments',{method:'POST',body:JSON.stringify({customerName:f.get('customerName'),phone:f.get('phone'),email:f.get('email'),description:f.get('description')||'Payment',amountPaise:Math.round(amount*100)})});currentPayment=d;showPayment(d)}catch(err){$('#formMessage').textContent=err.message}finally{btn.disabled=false;btn.innerHTML='Continue to payment <span>→</span>'}});
-function showPayment(d){if(countdownTimer)clearInterval(countdownTimer);$('#expiredState').hidden=true;$('#submittedState').hidden=true;$('#utrForm').hidden=false;$('#paymentCountdown').hidden=false;$('#emptyState').hidden=true;$('#paymentState').hidden=false;$('#displayAmount').textContent='₹'+Number(d.amount).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});$('#upiText').textContent=d.upiId;$('#paymentId').textContent=d.paymentId;$('#upiPay').href=d.upiLink;startCountdown(Number(d.expiresAt));$('#qrcode').innerHTML='';if(window.QRCode)new QRCode($('#qrcode'),{text:d.upiLink,width:166,height:166,colorDark:'#101a2c',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});else $('#qrcode').textContent='QR library could not load. Use Open UPI app.';$('#payPanel').scrollIntoView({behavior:'smooth',block:'start'})}
-function startCountdown(expiresAt){
-  if(!Number.isFinite(expiresAt)||expiresAt<=0){$('#paymentCountdown').hidden=true;return;}
-  const tick=()=>{const left=Math.max(0,expiresAt-Math.floor(Date.now()/1000));const m=String(Math.floor(left/60)).padStart(2,'0');const sec=String(left%60).padStart(2,'0');$('#countdownValue').textContent=`${m}:${sec}`;if(left<=0){clearInterval(countdownTimer);expirePayment();}};
-  tick();countdownTimer=setInterval(tick,1000);
-}
-function expirePayment(){if(!currentPayment)return;$('#paymentCountdown').hidden=true;$('#utrForm').hidden=true;$('#qrcode').innerHTML='';$('#upiPay').removeAttribute('href');$('#upiPay').classList.add('disabled');$('#expiredState').hidden=false;toast('Payment request expired');}
-$('#newPayment').addEventListener('click',()=>{if(countdownTimer)clearInterval(countdownTimer);currentPayment=null;$('#paymentForm').reset();$('#paymentState').hidden=true;$('#emptyState').hidden=false;$('#expiredState').hidden=true;$('#submittedState').hidden=true;$('#formMessage').textContent='';$('#upiPay').classList.remove('disabled');$('#paymentForm').scrollIntoView({behavior:'smooth',block:'start'});});
-$('#copyUpi').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#upiText').textContent);toast('UPI ID copied')}catch{toast('Please copy the UPI ID manually')}});
-$('#utrForm').addEventListener('submit',async e=>{e.preventDefault();if(!currentPayment)return;if(Number(currentPayment.expiresAt)<=Math.floor(Date.now()/1000)){expirePayment();return;}const btn=$('#utrBtn'),utr=new FormData(e.currentTarget).get('utr').trim();btn.disabled=true;btn.textContent='Submitting…';try{await api(`/api/payments/${encodeURIComponent(currentPayment.paymentId)}/utr`,{method:'POST',body:JSON.stringify({utr})});$('#utrForm').hidden=true;$('#submittedState').hidden=false;toast('Reference submitted for verification')}catch(err){toast(err.message)}finally{btn.disabled=false;btn.textContent='Submit payment reference'}});
-$('#checkStatus').addEventListener('click',async()=>{if(!currentPayment)return;try{const d=await api(`/api/payments/${encodeURIComponent(currentPayment.paymentId)}`);const p=d.payment;if(p.status==='created'&&p.expires_at&&Number(p.expires_at)<=Math.floor(Date.now()/1000)){expirePayment();return;}const labels={created:'Payment created — awaiting UTR submission',pending_verification:'Pending manual verification',approved:'Payment approved',rejected:'Payment rejected'};toast(labels[p.status]||p.status);if(p.status==='approved'&&p.receipt_number){$('#submittedState').innerHTML=`<b>Payment approved</b><span>Receipt: ${p.receipt_number}. You may print this page as your payment record.</span>`;$('#submittedState').hidden=false;}}catch(err){toast(err.message)}});
 
-// SouGo checkout enhancements: quick amounts, QR download and reference copying.
-const amountInput=$('#amountInput');
-document.querySelectorAll('[data-amount]').forEach(button=>button.addEventListener('click',()=>{
-  amountInput.value=button.dataset.amount;
-  document.querySelectorAll('[data-amount]').forEach(item=>item.classList.toggle('active',item===button));
-  amountInput.focus();
-}));
-amountInput.addEventListener('input',()=>document.querySelectorAll('[data-amount]').forEach(item=>item.classList.toggle('active',Number(item.dataset.amount)===Number(amountInput.value))));
-$('#downloadQr').addEventListener('click',()=>{
-  const canvas=$('#qrcode canvas');
-  const image=$('#qrcode img');
-  const data=canvas?canvas.toDataURL('image/png'):image?.src;
-  if(!data){toast('QR code is not ready yet');return;}
-  const link=document.createElement('a');link.href=data;link.download=`SouGo-payment-${currentPayment?.paymentId||'QR'}.png`;
-  document.body.appendChild(link);link.click();link.remove();toast('QR code downloaded');
+const API = 'https://sougo-payment-system.avgovardhanreddy2002.workers.dev';
+
+const $ = selector => document.querySelector(selector);
+
+let currentPayment = null;
+let countdownTimer = null;
+let statusTimer = null;
+
+const form = $('#paymentForm');
+const amountInput = $('#amountInput');
+
+$('#year').textContent = new Date().getFullYear();
+
+function toast(message) {
+  const element = $('#toast');
+  if (!element) return;
+
+  element.textContent = message;
+  element.classList.add('show');
+
+  setTimeout(() => element.classList.remove('show'), 2800);
+}
+
+function showMessage(message) {
+  $('#formMessage').textContent = message;
+}
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[char]);
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error('The server returned an invalid response.');
+  }
+
+  if (!response.ok || data.ok === false) {
+    throw new Error(data.error || 'Request failed. Please try again.');
+  }
+
+  return data;
+}
+
+function stopTimers() {
+  if (countdownTimer) clearInterval(countdownTimer);
+  if (statusTimer) clearInterval(statusTimer);
+
+  countdownTimer = null;
+  statusTimer = null;
+}
+
+function formatAmount(amount) {
+  return '₹' + Number(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+/* CREATE PAYMENT */
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+
+  const formData = new FormData(form);
+  const button = $('#createBtn');
+
+  const amount = Number(formData.get('amount'));
+
+  if (
+    !Number.isFinite(amount) ||
+    amount < 1 ||
+    amount > 500000 ||
+    Math.round(amount * 100) !== amount * 100
+  ) {
+    showMessage('Enter a valid amount between ₹1 and ₹5,00,000, with up to two decimal places.');
+    return;
+  }
+
+  const customerName = String(formData.get('customerName') || '').trim();
+  const phone = String(formData.get('phone') || '').trim();
+  const email = String(formData.get('email') || '').trim();
+  const description = String(formData.get('description') || '').trim();
+
+  if (customerName.length < 2) {
+    showMessage('Please enter your full name.');
+    return;
+  }
+
+  if (!/^[0-9+\s()-]{7,20}$/.test(phone)) {
+    showMessage('Please enter a valid mobile number.');
+    return;
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showMessage('Please enter a valid email address.');
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'Creating payment…';
+  showMessage('');
+
+  try {
+    const data = await api('/api/payments', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerName,
+        phone,
+        email,
+        description: description || 'Payment',
+        amountPaise: Math.round(amount * 100)
+      })
+    });
+
+    if (!data.paymentId || !data.upiLink || !data.expiresAt) {
+      throw new Error('The server did not return complete payment details.');
+    }
+
+    currentPayment = data;
+    showPayment(data);
+
+  } catch (error) {
+    showMessage(error.message);
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Continue to secure payment <span>↗</span>';
+  }
 });
-$('#copyPaymentId').addEventListener('click',async()=>{
-  const value=$('#paymentId').textContent;
-  try{await navigator.clipboard.writeText(value);toast('Payment reference copied');}
-  catch{toast('Please copy the reference manually');}
+
+/* DISPLAY PAYMENT */
+
+function showPayment(data) {
+  stopTimers();
+
+  $('#expiredState').hidden = true;
+  $('#submittedState').hidden = true;
+  $('#utrForm').hidden = false;
+  $('#paymentCountdown').hidden = false;
+
+  $('#emptyState').hidden = true;
+  $('#paymentState').hidden = false;
+
+  $('#upiPay').classList.remove('disabled');
+  $('#upiPay').href = data.upiLink;
+
+  $('#displayAmount').textContent = formatAmount(data.amount);
+  $('#upiText').textContent = data.upiId;
+  $('#paymentId').textContent = data.paymentId;
+
+  $('#liveStatus').textContent = 'Payment request active';
+
+  $('#utrForm').reset();
+
+  renderQRCode(data.upiLink);
+  startCountdown(Number(data.expiresAt));
+
+  $('#payPanel').scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  });
+}
+
+/* QR CODE */
+
+function renderQRCode(value) {
+  const container = $('#qrcode');
+
+  container.innerHTML = '';
+
+  if (!window.QRCode) {
+    container.textContent =
+      'QR library unavailable. Please use the Open UPI app button.';
+    return;
+  }
+
+  new QRCode(container, {
+    text: value,
+    width: 166,
+    height: 166,
+    colorDark: '#101a2c',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M
+  });
+}
+
+/* PAYMENT EXPIRY COUNTDOWN */
+
+function startCountdown(expiresAt) {
+  if (!Number.isFinite(expiresAt) || expiresAt <= 0) {
+    $('#paymentCountdown').hidden = true;
+    return;
+  }
+
+  function updateCountdown() {
+    const remaining = Math.max(
+      0,
+      expiresAt - Math.floor(Date.now() / 1000)
+    );
+
+    const minutes = String(Math.floor(remaining / 60)).padStart(2, '0');
+    const seconds = String(remaining % 60).padStart(2, '0');
+
+    $('#countdownValue').textContent = `${minutes}:${seconds}`;
+
+    if (remaining <= 0) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+      expirePayment();
+    }
+  }
+
+  updateCountdown();
+  countdownTimer = setInterval(updateCountdown, 1000);
+}
+
+function expirePayment() {
+  if (!currentPayment) return;
+
+  $('#paymentCountdown').hidden = true;
+  $('#utrForm').hidden = true;
+  $('#qrcode').innerHTML = '';
+
+  $('#upiPay').removeAttribute('href');
+  $('#upiPay').classList.add('disabled');
+
+  $('#expiredState').hidden = false;
+  $('#liveStatus').textContent = 'Payment request expired';
+
+  toast('Payment request expired.');
+}
+
+/* CREATE ANOTHER PAYMENT */
+
+$('#newPayment').addEventListener('click', () => {
+  stopTimers();
+
+  currentPayment = null;
+
+  form.reset();
+
+  $('#paymentState').hidden = true;
+  $('#emptyState').hidden = false;
+
+  $('#expiredState').hidden = true;
+  $('#submittedState').hidden = true;
+
+  $('#formMessage').textContent = '';
+
+  $('#upiPay').classList.remove('disabled');
+
+  document.querySelectorAll('[data-amount]').forEach(button => {
+    button.classList.remove('active');
+  });
+
+  form.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  });
+});
+
+/* COPY UPI ID */
+
+$('#copyUpi').addEventListener('click', async () => {
+  const value = $('#upiText').textContent;
+
+  try {
+    await navigator.clipboard.writeText(value);
+    toast('UPI ID copied.');
+  } catch {
+    toast('Please copy the UPI ID manually.');
+  }
+});
+
+/* SUBMIT UTR */
+
+$('#utrForm').addEventListener('submit', async event => {
+  event.preventDefault();
+
+  if (!currentPayment) return;
+
+  const button = $('#utrBtn');
+  const utr = String(
+    new FormData(event.currentTarget).get('utr') || ''
+  ).trim();
+
+  if (!/^[A-Za-z0-9-]{6,40}$/.test(utr)) {
+    toast('Enter a valid UTR or transaction reference.');
+    return;
+  }
+
+  if (Number(currentPayment.expiresAt) <= Math.floor(Date.now() / 1000)) {
+    expirePayment();
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent = 'Submitting…';
+
+  try {
+    await api(
+      `/api/payments/${encodeURIComponent(currentPayment.paymentId)}/utr`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ utr })
+      }
+    );
+
+    $('#utrForm').hidden = true;
+    $('#submittedState').hidden = false;
+
+    $('#liveStatus').textContent = 'Awaiting manual verification';
+
+    toast('Reference submitted successfully.');
+
+    checkPaymentStatus();
+
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.innerHTML = 'Submit payment reference <span>→</span>';
+  }
+});
+
+/* CHECK PAYMENT STATUS */
+
+async function checkPaymentStatus() {
+  if (!currentPayment) return;
+
+  try {
+    const data = await api(
+      `/api/payments/${encodeURIComponent(currentPayment.paymentId)}`
+    );
+
+    const payment = data.payment;
+
+    if (!payment) {
+      throw new Error('Payment record was not found.');
+    }
+
+    const status = payment.status;
+
+    const labels = {
+      created: 'Payment created — awaiting UTR submission',
+      pending_verification: 'Pending manual verification',
+      approved: 'Payment approved',
+      rejected: 'Payment rejected'
+    };
+
+    $('#liveStatus').textContent =
+      labels[status] || status;
+
+    if (
+      status === 'created' &&
+      payment.expires_at &&
+      Number(payment.expires_at) <= Math.floor(Date.now() / 1000)
+    ) {
+      expirePayment();
+      return;
+    }
+
+    if (status === 'approved') {
+      stopTimers();
+
+      $('#utrForm').hidden = true;
+      $('#paymentCountdown').hidden = true;
+      $('#submittedState').hidden = false;
+
+      const receipt = payment.receipt_number || 'Not available';
+
+      $('#submittedState').innerHTML = `
+        <b>Payment approved successfully</b>
+        <span>
+          Receipt number: ${escapeHTML(receipt)}.
+          Your payment has been verified by SouGo Digital.
+        </span>
+        <button type="button" class="secondary-btn" id="printReceipt">
+          Print payment receipt
+        </button>
+      `;
+
+      toast('Payment approved.');
+
+      return;
+    }
+
+    if (status === 'rejected') {
+      stopTimers();
+
+      $('#utrForm').hidden = true;
+      $('#submittedState').hidden = false;
+
+      $('#submittedState').innerHTML = `
+        <b>Payment reference rejected</b>
+        <span>
+          Please contact SouGo Digital for assistance.
+          Reference: ${escapeHTML(currentPayment.paymentId)}
+        </span>
+      `;
+
+      toast('Payment reference rejected.');
+      return;
+    }
+
+    if (status === 'pending_verification') {
+      $('#submittedState').hidden = false;
+      $('#submittedState').innerHTML = `
+        <b>Reference submitted successfully</b>
+        <span>
+          Your payment is awaiting manual verification.
+          Payment reference: ${escapeHTML(currentPayment.paymentId)}
+        </span>
+      `;
+    }
+
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+$('#checkStatus').addEventListener('click', checkPaymentStatus);
+
+/* PRINT RECEIPT */
+
+document.addEventListener('click', event => {
+  if (event.target.id === 'printReceipt') {
+    window.print();
+  }
+});
+
+/* AUTOMATIC STATUS CHECK AFTER UTR SUBMISSION */
+
+function startStatusChecking() {
+  if (statusTimer) clearInterval(statusTimer);
+
+  statusTimer = setInterval(() => {
+    if (!currentPayment) return;
+
+    checkPaymentStatus();
+  }, 30000);
+}
+
+/* QUICK AMOUNTS */
+
+document.querySelectorAll('[data-amount]').forEach(button => {
+  button.addEventListener('click', () => {
+    amountInput.value = button.dataset.amount;
+
+    document.querySelectorAll('[data-amount]').forEach(item => {
+      item.classList.toggle('active', item === button);
+    });
+
+    amountInput.focus();
+  });
+});
+
+amountInput.addEventListener('input', () => {
+  document.querySelectorAll('[data-amount]').forEach(button => {
+    button.classList.toggle(
+      'active',
+      Number(button.dataset.amount) === Number(amountInput.value)
+    );
+  });
+});
+
+/* DOWNLOAD QR CODE */
+
+$('#downloadQr').addEventListener('click', () => {
+  if (!currentPayment) {
+    toast('Create a payment first.');
+    return;
+  }
+
+  const canvas = $('#qrcode canvas');
+  const image = $('#qrcode img');
+
+  const imageData = canvas
+    ? canvas.toDataURL('image/png')
+    : image?.src;
+
+  if (!imageData) {
+    toast('QR code is not ready yet.');
+    return;
+  }
+
+  const link = document.createElement('a');
+
+  link.href = imageData;
+  link.download =
+    `SouGo-payment-${currentPayment.paymentId}.png`;
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  toast('QR code downloaded.');
+});
+
+/* COPY PAYMENT REFERENCE */
+
+$('#copyPaymentId').addEventListener('click', async () => {
+  const value = $('#paymentId').textContent;
+
+  try {
+    await navigator.clipboard.writeText(value);
+    toast('Payment reference copied.');
+  } catch {
+    toast('Please copy the reference manually.');
+  }
+});
+
+/* START STATUS CHECKING AFTER UTR SUBMISSION */
+
+const originalSubmitHandler = $('#utrForm');
+
+originalSubmitHandler.addEventListener('submit', () => {
+  setTimeout(() => {
+    if ($('#utrForm').hidden && currentPayment) {
+      startStatusChecking();
+    }
+  }, 500);
 });
