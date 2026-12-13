@@ -47,6 +47,15 @@
   <section class="trust-row"><span>🔒 Protected connection</span><span>✓ UPI payment</span><span>✓ Manual verification</span></section>
 </main>
 <footer><span>© <span id="year"></span> SouGo Digital</span><a href="admin.html">Admin access</a></footer>
+<div class="success-modal" id="pendingModal" hidden role="dialog" aria-modal="true" aria-labelledby="pendingTitle">
+  <div class="success-modal-card pending-modal-card">
+    <div class="pending-check" aria-hidden="true">…</div>
+    <p class="success-eyebrow">PAYMENT RECEIVED FOR REVIEW</p>
+    <h2 id="pendingTitle">Verification in progress</h2>
+    <p>Your confirmation has been received. We will verify the actual credit in the bank account before marking this payment successful. You can safely close this message.</p>
+    <button type="button" class="btn primary" id="closePendingModal">Continue</button>
+  </div>
+</div>
 <div class="success-modal" id="successModal" hidden role="dialog" aria-modal="true" aria-labelledby="successTitle">
   <div class="success-modal-card">
     <div class="success-check" aria-hidden="true">✓</div>
