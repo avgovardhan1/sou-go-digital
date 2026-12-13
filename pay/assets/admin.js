@@ -1,517 +1,195 @@
-
 const API = 'https://sougo-payment-system.avgovardhanreddy2002.workers.dev';
-
-const $ = selector => document.querySelector(selector);
-
+const $ = (selector) => document.querySelector(selector);
 let csrfToken = '';
-let loadedPayments = [];
+let payments = [];
+let activeTab = 'created';
+let loading = false;
 
-const money = paise =>
-  '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  });
-
-function esc(value) {
-  return String(value ?? '').replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  })[char]);
-}
+$('#year').textContent = new Date().getFullYear();
 
 function toast(message) {
-  const element = $('#toast');
-  if (!element) return;
-
-  element.textContent = message;
-  element.classList.add('show');
-
-  setTimeout(() => element.classList.remove('show'), 2800);
+  const el = $('#toast');
+  el.textContent = message;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-function showMessage(selector, message) {
-  const element = $(selector);
-  if (element) element.textContent = message;
-}
-
-function setDashboardVisible(visible) {
-  if ($('#loginView')) $('#loginView').hidden = visible;
-  if ($('#dashboardView')) $('#dashboardView').hidden = !visible;
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
 }
 
 async function api(path, options = {}) {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
-
-  if (csrfToken) {
-    headers['X-CSRF-Token'] = csrfToken;
-  }
-
-  const response = await fetch(API + path, {
-    ...options,
-    headers,
-    credentials: 'include'
-  });
-
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  const response = await fetch(API + path, { ...options, headers, credentials: 'include' });
   let data = {};
-
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error('The server returned an invalid response.');
-  }
-
-  if (!response.ok || data.ok === false) {
-    throw new Error(data.error || 'Request failed.');
-  }
-
+  try { data = await response.json(); } catch {}
+  if (!response.ok || data.ok === false) throw new Error(data.error || 'Request failed');
   return data;
 }
 
-function formatDate(value) {
-  if (value === null || value === undefined || value === '') return '—';
-
-  let date;
-
-  if (typeof value === 'number' || /^\d+$/.test(String(value))) {
-    let timestamp = Number(value);
-
-    if (timestamp < 100000000000) {
-      timestamp *= 1000;
-    }
-
-    date = new Date(timestamp);
-  } else {
-    date = new Date(value);
-  }
-
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('en-IN');
+function isExpired(payment) {
+  return payment.status === 'created' && Number(payment.expires_at || 0) > 0 && Number(payment.expires_at) <= Math.floor(Date.now() / 1000);
 }
 
-function renderPayments() {
-  const body = $('#paymentsBody');
-  if (!body) return;
+function bucket(payment) {
+  if (payment.status === 'approved') return 'approved';
+  if (payment.status === 'pending_verification') return 'pending_verification';
+  if (payment.status === 'rejected' || isExpired(payment)) return 'closed';
+  return 'created';
+}
 
-  const query = ($('#paymentSearch')?.value || '')
-    .trim()
-    .toLowerCase();
+function money(paise) {
+  return '₹' + (Number(paise || 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
-  const rows = loadedPayments.filter(payment => {
-    const searchable = [
-      payment.payment_id,
-      payment.customer_name,
-      payment.phone,
-      payment.email,
-      payment.utr,
-      payment.description,
-      payment.receipt_number
-    ];
+function dateLabel(seconds) {
+  return seconds ? new Date(Number(seconds) * 1000).toLocaleString('en-IN') : '—';
+}
 
-    return searchable.some(value =>
-      String(value || '').toLowerCase().includes(query)
-    );
+function render() {
+  const search = $('#paymentSearch').value.trim().toLowerCase();
+  const buckets = { created: 0, pending_verification: 0, approved: 0, closed: 0 };
+  payments.forEach(p => buckets[bucket(p)]++);
+  Object.entries(buckets).forEach(([key, count]) => { $(`#count-${key}`).textContent = count; });
+
+  const visible = payments.filter(p => {
+    if (bucket(p) !== activeTab) return false;
+    if (!search) return true;
+    return [p.payment_id, p.customer_name, p.phone, p.email, p.description].some(v => String(v || '').toLowerCase().includes(search));
   });
 
-  if (!rows.length) {
-    body.innerHTML =
-      '<tr><td colspan="6">No matching payments found.</td></tr>';
+  const captions = {
+    created: 'Payment requests created by customers. These have not yet been submitted for verification.',
+    pending_verification: 'Customers have confirmed that they attempted payment. Check your SBI account before taking action.',
+    approved: 'Only payments you have manually approved after confirming the bank credit appear here.',
+    closed: 'Rejected requests and requests whose payment window has expired.'
+  };
+  $('#tabCaption').textContent = captions[activeTab];
+
+  if (!visible.length) {
+    $('#paymentsBody').innerHTML = `<tr><td colspan="5" class="empty-cell">${search ? 'No matching payments.' : 'No payments in this section yet.'}</td></tr>`;
     return;
   }
 
-  body.innerHTML = rows.map(payment => {
-    const status = String(payment.status || 'unknown');
-    const statusLabel = status.replaceAll('_', ' ');
-
-    const actions = status === 'pending_verification'
-      ? `
-        <div class="action-group">
-          <button
-            class="approve"
-            type="button"
-            data-action="approve"
-            data-id="${esc(payment.payment_id)}"
-          >Approve</button>
-
-          <button
-            class="reject"
-            type="button"
-            data-action="reject"
-            data-id="${esc(payment.payment_id)}"
-          >Reject</button>
-        </div>
-      `
-      : '—';
-
-    return `
-      <tr>
-        <td>
-          <b>${esc(payment.payment_id)}</b>
-          <small>${esc(formatDate(payment.created_at))}</small>
-        </td>
-
-        <td>
-          <b>${esc(payment.customer_name)}</b>
-          <small>
-            ${esc(payment.phone)}
-            ${payment.email ? ' · ' + esc(payment.email) : ''}
-          </small>
-        </td>
-
-        <td>
-          <b>${money(payment.amount_paise)}</b>
-          <small>${esc(payment.description || '')}</small>
-        </td>
-
-        <td>${payment.utr ? `<b>${esc(payment.utr)}</b>` : '—'}</td>
-
-        <td>
-          <span class="status ${esc(status)}">
-            ${esc(statusLabel)}
-          </span>
-          ${payment.receipt_number
-            ? `<small>${esc(payment.receipt_number)}</small>`
-            : ''}
-        </td>
-
-        <td>${actions}</td>
-      </tr>
-    `;
+  $('#paymentsBody').innerHTML = visible.map(p => {
+    const state = isExpired(p) ? 'expired' : p.status.replaceAll('_', ' ');
+    let action = '—';
+    if (p.status === 'pending_verification') {
+      action = `<div class="action-group"><button class="approve" data-action="approve" data-id="${esc(p.payment_id)}">Approve</button><button class="reject" data-action="reject" data-id="${esc(p.payment_id)}">Reject</button></div>`;
+    } else if (p.status === 'created' && !isExpired(p)) {
+      action = '<span class="action-muted">Awaiting customer</span>';
+    }
+    return `<tr>
+      <td><b>${esc(p.payment_id)}</b><small>${esc(dateLabel(p.created_at))}</small></td>
+      <td><b>${esc(p.customer_name)}</b><small>${esc(p.phone)}${p.email ? ' · ' + esc(p.email) : ''}</small></td>
+      <td><b>${money(p.amount_paise)}</b><small>${esc(p.description || 'Payment')}</small></td>
+      <td><span class="status status-${esc(bucket(p))}">${esc(state)}</span>${p.receipt_number ? `<small>Receipt: ${esc(p.receipt_number)}</small>` : ''}</td>
+      <td>${action}</td>
+    </tr>`;
   }).join('');
 }
 
 async function loadPayments() {
-  const body = $('#paymentsBody');
-
-  if (body) {
-    body.innerHTML =
-      '<tr><td colspan="6">Loading payments…</td></tr>';
-  }
-
+  if (loading) return;
+  loading = true;
+  $('#paymentsBody').innerHTML = '<tr><td colspan="5">Loading payment records…</td></tr>';
   try {
-    const status = $('#statusFilter')?.value || '';
-    const query = status
-      ? '?status=' + encodeURIComponent(status)
-      : '';
-
-    const data = await api('/api/admin/payments' + query);
-
-    loadedPayments = Array.isArray(data.payments)
-      ? data.payments
-      : [];
-
-    renderPayments();
-    renderCustomerSummary();
-    renderLoadedRecordSummary();
-
-    showMessage('#dashMessage', '');
+    const data = await api('/api/admin/payments?limit=200&offset=0');
+    payments = Array.isArray(data.payments) ? data.payments : [];
+    render();
+    if (data.hasMore) $('#dashMessage').textContent = 'Showing the latest 200 records. Older records are not included in this view yet.';
+    else $('#dashMessage').textContent = '';
   } catch (error) {
-    if (body) {
-      body.innerHTML =
-        `<tr><td colspan="6">${esc(error.message)}</td></tr>`;
-    }
-
-    showMessage('#dashMessage', error.message);
+    $('#paymentsBody').innerHTML = `<tr><td colspan="5">${esc(error.message)}</td></tr>`;
+  } finally {
+    loading = false;
   }
 }
 
-/*
- * Customer summary is calculated from the payment records
- * currently loaded by the API. It is not a complete customer
- * database or a full-history report.
- */
-function renderCustomerSummary() {
-  const body = $('#customersBody');
-  if (!body) return;
-
-  const customers = new Map();
-
-  loadedPayments.forEach(payment => {
-    const key = String(
-      payment.phone || payment.email || payment.customer_name || 'Unknown'
-    ).toLowerCase();
-
-    if (!customers.has(key)) {
-      customers.set(key, {
-        name: payment.customer_name || 'Unknown',
-        phone: payment.phone || '—',
-        email: payment.email || '—',
-        count: 0,
-        total: 0
-      });
-    }
-
-    const customer = customers.get(key);
-    customer.count += 1;
-
-    if (payment.status === 'approved') {
-      customer.total += Number(payment.amount_paise || 0);
-    }
+function setTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.payment-tab').forEach(button => {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
   });
-
-  if (!customers.size) {
-    body.innerHTML =
-      '<tr><td colspan="5">No customer records found.</td></tr>';
-    return;
-  }
-
-  body.innerHTML = [...customers.values()].map(customer => `
-    <tr>
-      <td><b>${esc(customer.name)}</b></td>
-      <td>${esc(customer.phone)}</td>
-      <td>${esc(customer.email)}</td>
-      <td>${customer.count}</td>
-      <td><b>${money(customer.total)}</b></td>
-    </tr>
-  `).join('');
+  render();
 }
 
-/*
- * These figures describe only the currently loaded records.
- * They must not be treated as full-business analytics.
- */
-function renderLoadedRecordSummary() {
-  const approved = loadedPayments.filter(
-    payment => payment.status === 'approved'
-  );
+document.querySelectorAll('.payment-tab').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
+$('#paymentSearch').addEventListener('input', render);
+$('#refreshBtn').addEventListener('click', loadPayments);
+$('#exportBtn').addEventListener('click', () => {
+  const rows = [['Payment ID', 'Customer', 'Phone', 'Email', 'Amount INR', 'Status', 'Created At']];
+  payments.forEach(p => rows.push([p.payment_id, p.customer_name, p.phone, p.email || '', (Number(p.amount_paise || 0) / 100).toFixed(2), isExpired(p) ? 'expired' : p.status, dateLabel(p.created_at)]));
+  const csv = rows.map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a'); link.href = url; link.download = 'sougo-payment-report.csv'; link.click(); URL.revokeObjectURL(url);
+});
 
-  const total = approved.reduce(
-    (sum, payment) => sum + Number(payment.amount_paise || 0),
-    0
-  );
-
-  const totalElement = $('#totalRevenue');
-
-  if (totalElement) {
-    totalElement.textContent = money(total);
-  }
-
-  const message = $('#analyticsMessage');
-
-  if (message) {
-    message.textContent =
-      'Revenue shown here is based only on the records currently loaded. Full daily, weekly and monthly analytics require a dedicated analytics API.';
-  }
-}
-
-function downloadCSV() {
-  if (!loadedPayments.length) {
-    toast('No payment records to export.');
-    return;
-  }
-
-  const columns = [
-    'payment_id',
-    'created_at',
-    'customer_name',
-    'phone',
-    'email',
-    'amount_paise',
-    'description',
-    'utr',
-    'status',
-    'receipt_number'
-  ];
-
-  const quote = value => {
-    let text = String(value ?? '');
-
-    // Reduce spreadsheet formula injection risk.
-    if (/^[=+\-@\t\r]/.test(text)) {
-      text = "'" + text;
-    }
-
-    return '"' + text.replace(/"/g, '""') + '"';
-  };
-
-  const csv = [
-    columns.join(','),
-    ...loadedPayments.map(payment =>
-      columns.map(column => quote(payment[column])).join(',')
-    )
-  ].join('\r\n');
-
-  const blob = new Blob([csv], {
-    type: 'text/csv;charset=utf-8;'
-  });
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-
-  link.href = url;
-  link.download = 'sougo-payment-records.csv';
-
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-
-  URL.revokeObjectURL(url);
-
-  toast('CSV report downloaded.');
-}
-
-async function handlePaymentAction(event) {
+$('#paymentsBody').addEventListener('click', async event => {
   const button = event.target.closest('button[data-action]');
-
   if (!button) return;
-
   const action = button.dataset.action;
-  const paymentId = button.dataset.id;
-
-  if (!paymentId || !['approve', 'reject'].includes(action)) {
-    return;
-  }
-
+  const id = button.dataset.id;
   let note = '';
-
   if (action === 'approve') {
-    const confirmed = confirm(
-      'Have you verified this UTR against the actual bank credit? Only approve after confirming the money has arrived.'
-    );
-
-    if (!confirmed) return;
-
-    note = 'Verified against bank statement';
+    if (!confirm('Have you checked your SBI account and confirmed the actual credit for this exact payment? Only approve if the amount and credit are visible in your account.')) return;
+    note = 'Bank credit manually confirmed by administrator';
   } else {
-    const reason = prompt('Enter the rejection reason:');
-
-    if (reason === null) return;
-
-    note = reason.trim();
+    note = prompt('Reason for rejection (optional):');
+    if (note === null) return;
   }
-
   button.disabled = true;
-
   try {
-    const data = await api(
-      `/api/admin/payments/${encodeURIComponent(paymentId)}/${action}`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ note })
-      }
-    );
-
-    if (action === 'approve') {
-      toast(
-        'Payment approved. Receipt: ' +
-        (data.receiptNumber || 'Generated')
-      );
-    } else {
-      toast('Payment rejected.');
-    }
-
+    const result = await api(`/api/admin/payments/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ note }) });
+    toast(action === 'approve' ? `Payment approved · Receipt ${result.receiptNumber || ''}` : 'Payment rejected');
     await loadPayments();
   } catch (error) {
     toast(error.message);
     button.disabled = false;
   }
-}
+});
 
-async function login(event) {
+$('#loginForm').addEventListener('submit', async event => {
   event.preventDefault();
-
-  const form = event.currentTarget;
   const button = $('#loginBtn');
-  const password = new FormData(form).get('password');
-
-  if (button) button.disabled = true;
-
-  showMessage('#loginMessage', '');
-
+  const password = new FormData(event.currentTarget).get('password');
+  button.disabled = true;
+  $('#loginMessage').textContent = '';
   try {
-    const data = await api('/api/admin/login', {
-      method: 'POST',
-      body: JSON.stringify({ password })
-    });
-
-    csrfToken = data.csrfToken || '';
-
-    if (!csrfToken) {
-      throw new Error(
-        'The server did not return a security token. Check the Worker login response.'
-      );
-    }
-
-    setDashboardVisible(true);
+    const data = await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ password }) });
+    csrfToken = data.csrfToken;
+    $('#loginView').hidden = true;
+    $('#dashboardView').hidden = false;
     await loadPayments();
   } catch (error) {
-    showMessage('#loginMessage', error.message);
+    $('#loginMessage').textContent = error.message;
   } finally {
-    if (button) {
-      button.disabled = false;
-      button.innerHTML = 'Sign in securely <span>↗</span>';
-    }
-
-    form.reset();
+    button.disabled = false;
+    button.innerHTML = 'Sign in securely <span>↗</span>';
+    event.currentTarget.reset();
   }
-}
+});
 
-async function restoreSession() {
+$('#logoutBtn').addEventListener('click', async () => {
+  try { await api('/api/admin/logout', { method: 'POST', body: '{}' }); } catch {}
+  csrfToken = '';
+  payments = [];
+  $('#dashboardView').hidden = true;
+  $('#loginView').hidden = false;
+  toast('Signed out');
+});
+
+(async () => {
   try {
     const data = await api('/api/admin/me');
-
     csrfToken = data.csrfToken || '';
-
-    if (!csrfToken) {
-      setDashboardVisible(false);
-      return;
-    }
-
-    setDashboardVisible(true);
+    $('#loginView').hidden = true;
+    $('#dashboardView').hidden = false;
     await loadPayments();
-  } catch {
-    csrfToken = '';
-    setDashboardVisible(false);
-  }
-}
-
-async function logout() {
-  try {
-    await api('/api/admin/logout', {
-      method: 'POST',
-      body: '{}'
-    });
-
-    toast('Signed out successfully.');
-  } catch (error) {
-    toast(error.message);
-  } finally {
-    csrfToken = '';
-    loadedPayments = [];
-    setDashboardVisible(false);
-  }
-}
-
-function initialise() {
-  if ($('#year')) {
-    $('#year').textContent = new Date().getFullYear();
-  }
-
-  $('#loginForm')?.addEventListener('submit', login);
-
-  $('#paymentsBody')?.addEventListener(
-    'click',
-    handlePaymentAction
-  );
-
-  $('#refreshBtn')?.addEventListener('click', loadPayments);
-  $('#refreshAnalyticsBtn')?.addEventListener('click', loadPayments);
-
-  $('#statusFilter')?.addEventListener('change', loadPayments);
-  $('#paymentSearch')?.addEventListener('input', renderPayments);
-
-  $('#exportBtn')?.addEventListener('click', downloadCSV);
-  $('#exportAllBtn')?.addEventListener('click', downloadCSV);
-
-  $('#logoutBtn')?.addEventListener('click', logout);
-
-  restoreSession();
-}
-
-document.addEventListener('DOMContentLoaded', initialise);
+  } catch {}
+})();
