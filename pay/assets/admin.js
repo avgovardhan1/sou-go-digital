@@ -82,7 +82,7 @@ function render() {
     } else if (p.status === 'created' && !isExpired(p)) {
       action = '<span class="action-muted">Awaiting customer</span>';
     }
-    action = `<div class="action-group">${action}<button class="delete-payment" data-action="delete" data-id="${esc(p.payment_id)}" title="Permanently delete this payment">Delete</button></div>`;
+    action = `<div class="action-group"><button data-action="view" data-id="${esc(p.payment_id)}">View</button>${p.status === 'approved' ? `<button data-action="receipt" data-id="${esc(p.payment_id)}">Receipt PDF</button>` : ''}${action}<button class="delete-payment" data-action="delete" data-id="${esc(p.payment_id)}" title="Permanently delete this payment">Delete</button></div>`;
     return `<tr>
       <td><b>${esc(p.payment_id)}</b><small>${esc(dateLabel(p.created_at))}</small></td>
       <td><b>${esc(p.customer_name)}</b><small>${esc(p.phone)}${p.email ? ' · ' + esc(p.email) : ''}</small></td>
@@ -137,7 +137,11 @@ $('#paymentsBody').addEventListener('click', async event => {
   const action = button.dataset.action;
   const id = button.dataset.id;
   let note = '';
-  if (action === 'approve') {
+  if (action === 'view' || action === 'receipt') {
+    const payment = payments.find(p => p.payment_id === id);
+    if (payment) action === 'receipt' ? printReceipt(payment) : viewPayment(payment);
+    return;
+  } else if (action === 'approve') {
     if (!confirm('Have you checked your SBI account and confirmed the actual credit for this exact payment? Only approve if the amount and credit are visible in your account.')) return;
     note = 'Bank credit manually confirmed by administrator';
   } else if (action === 'reject') {
@@ -160,6 +164,67 @@ $('#paymentsBody').addEventListener('click', async event => {
     toast(error.message);
     button.disabled = false;
   }
+});
+
+
+function safeDate(value){const n=Number(value);return n?new Date(n*1000).toLocaleString('en-IN'):'—';}
+function viewPayment(p){
+  const details=[['Payment ID',p.payment_id],['Customer',p.customer_name],['Phone',p.phone],['Email',p.email||'—'],['Description',p.description||'Payment'],['Amount',money(p.amount_paise)],['Status',p.status],['Created',dateLabel(p.created_at)],['Receipt',p.receipt_number||'—'],['Admin note',p.admin_note||'—']];
+  const win=window.open('','_blank','width=720,height=760');
+  if(!win){toast('Allow pop-ups to view payment details');return;}
+  win.document.write('<!doctype html><html><head><title>Payment details</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:15px Arial;padding:32px;color:#20203b}h1{font-size:24px}table{width:100%;border-collapse:collapse}td{padding:12px;border-bottom:1px solid #eee}td:first-child{color:#777;width:35%}</style></head><body><h1>Payment details</h1><table>'+details.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+esc(v)+'</td></tr>').join('')+'</table></body></html>');
+  win.document.close();
+}
+function printReceipt(p){
+  if(p.status!=='approved'||!p.receipt_number){toast('A receipt is available only after admin approval');return;}
+  const win=window.open('','_blank','width=820,height=900');
+  if(!win){toast('Allow pop-ups to download the receipt PDF');return;}
+  const issued=safeDate(p.updated_at||p.created_at);
+  win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Receipt ${esc(p.receipt_number)}</title><style>body{font:15px Arial;color:#20203b;margin:0;background:#f4f3fa}.receipt{max-width:700px;margin:40px auto;background:#fff;padding:44px;border-radius:18px}.top{display:flex;justify-content:space-between;border-bottom:2px solid #eee;padding-bottom:20px}.brand{font-size:24px;font-weight:800;color:#342c86}.success{color:#13865f;font-weight:bold}.amount{font-size:34px;font-weight:800;margin:28px 0}.row{display:flex;justify-content:space-between;gap:20px;padding:13px 0;border-bottom:1px solid #eee}.muted{color:#777}.foot{margin-top:28px;color:#777;font-size:12px}@media print{body{background:#fff}.receipt{margin:0 auto;box-shadow:none}}</style></head><body><main class="receipt"><div class="top"><div><div class="brand">SouGo Digital</div><p class="muted">Payment receipt</p></div><div class="success">PAYMENT APPROVED</div></div><div class="amount">${money(p.amount_paise)}</div><div class="row"><b>Receipt number</b><span>${esc(p.receipt_number)}</span></div><div class="row"><b>Payment reference</b><span>${esc(p.payment_id)}</span></div><div class="row"><b>Customer</b><span>${esc(p.customer_name)}</span></div><div class="row"><b>Phone</b><span>${esc(p.phone)}</span></div><div class="row"><b>Description</b><span>${esc(p.description||'Payment')}</span></div><div class="row"><b>Verified on</b><span>${esc(issued)}</span></div><p class="foot">This receipt confirms that SouGo Digital manually verified and approved the payment. Keep this receipt for your records.</p><button onclick="window.print()" style="margin-top:22px;padding:12px 22px;border:0;border-radius:9px;background:#4035a0;color:#fff;font-weight:bold;cursor:pointer">Print / Save as PDF</button></main></body></html>`);
+  win.document.close();
+}
+function renderAnalytics(data){
+  const t=data.totals||{},today=data.today||{};
+  const cards=[['Total payment requests',Number(t.total_payments||0).toLocaleString('en-IN')],['Total approved collection',money(t.approved_amount)],['Pending verification',money(t.pending_amount)],['Approved today',money(today.amount)]];
+  $('#analyticsCards').innerHTML=cards.map(([label,value])=>`<div class="analytics-card"><small>${esc(label)}</small><b>${esc(value)}</b></div>`).join('');
+  const chart=(rows,target)=>{const list=Array.isArray(rows)?rows:[],max=Math.max(1,...list.map(x=>Number(x.amount||0)));$(target).innerHTML=list.length?list.map(x=>`<div class="chart-col"><span class="chart-bar" style="height:${Math.max(3,Math.round(Number(x.amount||0)/max*92))}px" title="${money(x.amount)}"></span><span>${esc(String(x.day||'').slice(5))}</span></div>`).join(''):'<p class="muted">No approved collections in this period.</p>';};
+  chart(data.last7Days,'#last7Chart');chart(data.last30Days,'#last30Chart');
+}
+async function loadAnalytics(){try{const d=await api('/api/admin/analytics');renderAnalytics(d)}catch(e){$('#analyticsCards').textContent=e.message}}
+async function loadRefunds(){
+  try{const d=await api('/api/admin/refunds');const rows=d.refunds||[];$('#refundsBody').innerHTML=rows.length?rows.map(r=>`<tr><td><b>${esc(r.refund_id)}</b><small>${esc(safeDate(r.created_at))}</small></td><td>${esc(r.payment_id)}</td><td>${money(r.amount_paise)}</td><td>${esc(r.status)}</td><td><div class="action-group">${r.status!=='processed'&&r.status!=='rejected'?'<button data-refund-action="processed" data-id="'+esc(r.refund_id)+'">Mark processed</button><button data-refund-action="rejected" data-id="'+esc(r.refund_id)+'">Reject</button>':''}</div>${r.reference_number?'<small>Ref: '+esc(r.reference_number)+'</small>':''}</td></tr>`).join(''):'<tr><td colspan="5">No refund records yet.</td></tr>'}catch(e){$('#refundsBody').innerHTML='<tr><td colspan="5">'+esc(e.message)+'</td></tr>'}
+}
+async function loadAudit(){
+  try{const d=await api('/api/admin/audit-logs?limit=200');const rows=d.logs||[];$('#auditBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(safeDate(x.created_at))}</td><td>${esc(x.payment_id||'—')}</td><td>${esc(x.action)}</td><td>${esc(x.details||'')}</td></tr>`).join(''):'<tr><td colspan="4">No audit activity yet.</td></tr>'}catch(e){$('#auditBody').innerHTML='<tr><td colspan="4">'+esc(e.message)+'</td></tr>'}
+}
+async function loadNotifications(){
+  try{const d=await api('/api/admin/notifications');const rows=d.notifications||[];$('#notificationsBody').innerHTML=rows.length?rows.map(x=>`<tr><td>${esc(safeDate(x.created_at))}</td><td>${esc(x.payment_id)}</td><td>${esc(x.channel)} / ${esc(x.event)}</td><td>${esc(x.recipient||'—')}</td><td>${esc(x.status)}${x.error_message?'<small>'+esc(x.error_message)+'</small>':''}</td></tr>`).join(''):'<tr><td colspan="5">No notification records yet.</td></tr>'}catch(e){$('#notificationsBody').innerHTML='<tr><td colspan="5">'+esc(e.message)+'</td></tr>'}
+}
+document.querySelectorAll('.admin-feature-nav button').forEach(button=>button.addEventListener('click',()=>{
+  document.querySelectorAll('.admin-feature-nav button').forEach(b=>b.classList.toggle('active',b===button));
+  document.querySelectorAll('.admin-feature').forEach(section=>section.hidden=section.id!==button.dataset.section);
+  if(button.dataset.section==='analyticsSection')loadAnalytics();
+  if(button.dataset.section==='refundsSection')loadRefunds();
+  if(button.dataset.section==='auditSection')loadAudit();
+  if(button.dataset.section==='notificationsSection')loadNotifications();
+}));
+$('#analyticsRefresh').addEventListener('click',loadAnalytics);
+$('#refundRefresh').addEventListener('click',loadRefunds);
+$('#auditRefresh').addEventListener('click',loadAudit);
+$('#notificationRefresh').addEventListener('click',loadNotifications);
+$('#refundCreateForm').addEventListener('submit',async event=>{
+  event.preventDefault();const form=new FormData(event.currentTarget);const amount=Number(form.get('amount'));
+  if(!Number.isFinite(amount)||amount<=0||Math.round(amount*100)!==amount*100){toast('Enter a valid refund amount');return;}
+  try{const d=await api('/api/admin/refunds',{method:'POST',body:JSON.stringify({paymentId:form.get('paymentId'),amountPaise:Math.round(amount*100),reason:form.get('reason')})});toast('Refund record created: '+d.refundId);event.currentTarget.reset();loadRefunds();}catch(e){toast(e.message)}
+});
+$('#refundsBody').addEventListener('click',async event=>{
+  const button=event.target.closest('button[data-refund-action]');if(!button)return;
+  const status=button.dataset.refundAction;let referenceNumber='';
+  if(status==='processed'){referenceNumber=prompt('Enter the bank refund reference number. Only mark processed after the refund has actually been sent.');if(!referenceNumber)return;}
+  else if(!confirm('Reject this refund record?'))return;
+  const note=prompt('Admin note (optional):')||'';
+  button.disabled=true;
+  try{await api('/api/admin/refunds/'+encodeURIComponent(button.dataset.id),{method:'POST',body:JSON.stringify({status,referenceNumber,note})});toast('Refund status updated');loadRefunds();loadAudit();}catch(e){toast(e.message);button.disabled=false;}
 });
 
 $('#loginForm').addEventListener('submit', async event => {
