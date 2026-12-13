@@ -17,3 +17,6 @@
 
 /* Payment submitted / awaiting verification modal */
 .pending-check{width:66px;height:66px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;background:#fff4d9;color:#a56a00;font-size:34px;font-weight:700;border:1px solid #f3dfb1}.pending-modal-card .success-eyebrow{color:#a56a00}
+
+/* Payment record delete action */
+.action-group{flex-wrap:wrap}.delete-payment{background:#fff0ef!important;color:#ae413a!important;border:1px solid #f4d0cd!important}.delete-payment:hover{background:#ae413a!important;color:#fff!important}.action-group button:disabled{opacity:.55;cursor:wait}
