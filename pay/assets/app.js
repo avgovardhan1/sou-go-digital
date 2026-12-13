@@ -21,5 +21,6 @@ $('#copyUpi').addEventListener('click',async()=>{try{await navigator.clipboard.w
 
 $('#closePendingModal').addEventListener('click',()=>{$('#pendingModal').hidden=true});
 $('#pendingModal').addEventListener('click',event=>{if(event.target===$('#pendingModal'))$('#pendingModal').hidden=true});
-function closeSuccessModal(){successModalDismissedFor=currentPayment?.paymentId||'';$('#successModal').hidden=true;}\n$('#closeSuccessModal').addEventListener('click',closeSuccessModal);
+function closeSuccessModal(){successModalDismissedFor=currentPayment?.paymentId||'';$('#successModal').hidden=true;}
+$('#closeSuccessModal').addEventListener('click',closeSuccessModal);
 $('#successModal').addEventListener('click',event=>{if(event.target===$('#successModal'))closeSuccessModal();});
