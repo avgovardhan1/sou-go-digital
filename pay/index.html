@@ -53,7 +53,7 @@
     <p class="success-eyebrow">PAYMENT CONFIRMED</p>
     <h2 id="successTitle">Payment Successful!</h2>
     <p>Your payment has been verified and approved. Thank you for choosing SouGo Digital.</p>
-    <button type="button" class="btn primary" id="closeSuccessModal">Done</button>
+    <button type="button" class="btn primary" id="closeSuccessModal" onclick="this.closest('#successModal').hidden=true;this.closest('#successModal').style.display='none';">Done</button>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
