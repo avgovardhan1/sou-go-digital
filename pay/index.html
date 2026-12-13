@@ -28,11 +28,13 @@
       <div id="emptyState" class="empty"><div class="empty-icon">₹</div><h3>Your QR appears here</h3><p>Complete the details to create a payment request.</p></div>
       <div id="paymentState" hidden><div class="payment-status-line"><span class="status-pulse"></span><span id="liveStatus">Payment request active</span></div>
         <div class="amount-display"><span>AMOUNT TO PAY</span><strong id="displayAmount">₹0.00</strong></div>
-        <div class="qr-wrap"><div id="qrcode"></div></div>
-        <p class="qr-caption">Scan with any UPI app</p>
-        <div class="payment-countdown" id="paymentCountdown" role="status">Payment request expires in <b id="countdownValue">05:00</b></div>
-        <div class="upi-line"><span id="upiText">UPI ID</span><button type="button" class="copy-btn" id="copyUpi">Copy</button></div>
-        <a class="btn primary pay-link" id="upiPay" href="#">Open UPI app <span>↗</span></a>
+        <div id="qrPaymentContent">
+          <div class="qr-wrap"><div id="qrcode"></div></div>
+          <p class="qr-caption">Scan with any UPI app</p>
+          <div class="payment-countdown" id="paymentCountdown" role="status">Payment request expires in <b id="countdownValue">05:00</b></div>
+          <div class="upi-line"><span id="upiText">UPI ID</span><button type="button" class="copy-btn" id="copyUpi">Copy</button></div>
+          <a class="btn primary pay-link" id="upiPay" href="#">Open UPI app <span>↗</span></a>
+        </div>
         <div class="reference"><span>PAYMENT REFERENCE</span><b id="paymentId"></b></div>
         <div id="paidAction" class="paid-action"><p class="paid-help">After completing your UPI payment, confirm below. This sends a verification request; it does not mark the payment successful.</p><button class="btn dark" type="button" id="paidBtn">I have completed payment <span>→</span></button></div>
         <div id="submittedState" class="notice" hidden><b>Payment under verification</b><span>We have received your confirmation. We will update the status after checking the bank credit.</span></div>
@@ -45,5 +47,14 @@
   <section class="trust-row"><span>🔒 Protected connection</span><span>✓ UPI payment</span><span>✓ Manual verification</span></section>
 </main>
 <footer><span>© <span id="year"></span> SouGo Digital</span><a href="admin.html">Admin access</a></footer>
+<div class="success-modal" id="successModal" hidden role="dialog" aria-modal="true" aria-labelledby="successTitle">
+  <div class="success-modal-card">
+    <div class="success-check" aria-hidden="true">✓</div>
+    <p class="success-eyebrow">PAYMENT CONFIRMED</p>
+    <h2 id="successTitle">Payment Successful!</h2>
+    <p>Your payment has been verified and approved. Thank you for choosing SouGo Digital.</p>
+    <button type="button" class="btn primary" id="closeSuccessModal">Done</button>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 </body></html>
