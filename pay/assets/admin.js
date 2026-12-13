@@ -55,8 +55,12 @@ function render() {
   payments.forEach(p => buckets[bucket(p)]++);
   Object.entries(buckets).forEach(([key, count]) => { $(`#count-${key}`).textContent = count; });
 
+  const from=$('#dateFrom')?.value?new Date($('#dateFrom').value+'T00:00:00').getTime()/1000:0;
+  const to=$('#dateTo')?.value?new Date($('#dateTo').value+'T23:59:59').getTime()/1000:Infinity;
   const visible = payments.filter(p => {
     if (bucket(p) !== activeTab) return false;
+    const created=Number(p.created_at||0);
+    if(created<from||created>to)return false;
     if (!search) return true;
     return [p.payment_id, p.customer_name, p.phone, p.email, p.description].some(v => String(v || '').toLowerCase().includes(search));
   });
@@ -122,7 +126,15 @@ function setTab(tab) {
 
 document.querySelectorAll('.payment-tab').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
 $('#paymentSearch').addEventListener('input', render);
+$('#dateFrom').addEventListener('change',render);$('#dateTo').addEventListener('change',render);
 $('#refreshBtn').addEventListener('click', loadPayments);
+$('#exportExcelBtn').addEventListener('click',()=>{
+  const rows=[['Payment ID','Customer','Phone','Email','Amount INR','Status','Created At','Receipt']];
+  payments.forEach(p=>rows.push([p.payment_id,p.customer_name,p.phone,p.email||'',(Number(p.amount_paise||0)/100).toFixed(2),isExpired(p)?'expired':p.status,dateLabel(p.created_at),p.receipt_number||'']));
+  const table='<table>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>';
+  const blob=new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>'+table+'</body></html>'],{type:'application/vnd.ms-excel'});
+  const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='sougo-payment-report.xls';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 $('#exportBtn').addEventListener('click', () => {
   const rows = [['Payment ID', 'Customer', 'Phone', 'Email', 'Amount INR', 'Status', 'Created At']];
   payments.forEach(p => rows.push([p.payment_id, p.customer_name, p.phone, p.email || '', (Number(p.amount_paise || 0) / 100).toFixed(2), isExpired(p) ? 'expired' : p.status, dateLabel(p.created_at)]));
