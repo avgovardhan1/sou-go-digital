@@ -76,12 +76,13 @@ function render() {
 
   $('#paymentsBody').innerHTML = visible.map(p => {
     const state = isExpired(p) ? 'expired' : p.status.replaceAll('_', ' ');
-    let action = '—';
+    let action = '';
     if (p.status === 'pending_verification') {
-      action = `<div class="action-group"><button class="approve" data-action="approve" data-id="${esc(p.payment_id)}">Approve</button><button class="reject" data-action="reject" data-id="${esc(p.payment_id)}">Reject</button></div>`;
+      action = `<button class="approve" data-action="approve" data-id="${esc(p.payment_id)}">Approve</button> <button class="reject" data-action="reject" data-id="${esc(p.payment_id)}">Reject</button>`;
     } else if (p.status === 'created' && !isExpired(p)) {
       action = '<span class="action-muted">Awaiting customer</span>';
     }
+    action = `<div class="action-group">${action}<button class="delete-payment" data-action="delete" data-id="${esc(p.payment_id)}" title="Permanently delete this payment">Delete</button></div>`;
     return `<tr>
       <td><b>${esc(p.payment_id)}</b><small>${esc(dateLabel(p.created_at))}</small></td>
       <td><b>${esc(p.customer_name)}</b><small>${esc(p.phone)}${p.email ? ' · ' + esc(p.email) : ''}</small></td>
@@ -139,14 +140,21 @@ $('#paymentsBody').addEventListener('click', async event => {
   if (action === 'approve') {
     if (!confirm('Have you checked your SBI account and confirmed the actual credit for this exact payment? Only approve if the amount and credit are visible in your account.')) return;
     note = 'Bank credit manually confirmed by administrator';
-  } else {
+  } else if (action === 'reject') {
     note = prompt('Reason for rejection (optional):');
     if (note === null) return;
-  }
+  } else if (action === 'delete') {
+    if (!confirm(`Permanently delete payment record ${id}? This cannot be undone.`)) return;
+  } else return;
   button.disabled = true;
   try {
-    const result = await api(`/api/admin/payments/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ note }) });
-    toast(action === 'approve' ? `Payment approved · Receipt ${result.receiptNumber || ''}` : 'Payment rejected');
+    if (action === 'delete') {
+      await api(`/api/admin/payments/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      toast(`Payment record ${id} deleted`);
+    } else {
+      const result = await api(`/api/admin/payments/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: JSON.stringify({ note }) });
+      toast(action === 'approve' ? `Payment approved · Receipt ${result.receiptNumber || ''}` : 'Payment rejected');
+    }
     await loadPayments();
   } catch (error) {
     toast(error.message);
