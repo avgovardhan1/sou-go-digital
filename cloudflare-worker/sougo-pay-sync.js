@@ -92,7 +92,7 @@ async function handleNotification(request, env) {
   if (Number(payment.amount_paise) !== amountPaise) {
     return json({ ok: false, error: "Incoming amount does not match the SouGo order." }, 409);
   }
-  if (!["created", "pending_verification"].includes(payment.status)) {
+  if (!["pending", "created", "pending_verification"].includes(payment.status)) {
     const prior = await env.DB.prepare(
       "SELECT utr_reference FROM payment_sync_events WHERE payment_id = ?"
     ).bind(paymentId).first();
@@ -129,14 +129,15 @@ async function handleNotification(request, env) {
   const update = env.DB.prepare(`
     UPDATE payments
     SET status = 'approved',
+        utr = ?,
         receipt_number = ?,
         admin_note = 'Automatically matched by SouGo Pay Sync using PhonePe notification reference and UTR.',
         verified_at = ?,
         updated_at = ?
     WHERE payment_id = ?
       AND amount_paise = ?
-      AND status IN ('created', 'pending_verification')
-  `).bind(receipt, now, now, paymentId, amountPaise);
+      AND status IN ('pending', 'created', 'pending_verification')
+  `).bind(utr, receipt, now, now, paymentId, amountPaise);
 
   let results;
   try {
@@ -155,7 +156,7 @@ async function handleNotification(request, env) {
     await env.DB.prepare(
       "DELETE FROM payment_sync_events WHERE utr_reference = ? AND payment_id = ?"
     ).bind(utr, paymentId).run();
-    return json({ ok: false, error: "SouGo order changed before approval. Manual verification is required." }, 409);
+    return json({ ok: false, error: "SouGo order changed before approval. No automatic confirmation was issued." }, 409);
   }
 
   await env.DB.prepare(`
