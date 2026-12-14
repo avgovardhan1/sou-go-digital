@@ -22,3 +22,7 @@ The QR currently puts the SouGo payment ID into the UPI intent transaction-refer
 5. First test with a low-value SouGo checkout and verify the exact notification fields before enabling automatic approval in production.
 
 The Worker endpoint /api/sync/notification must be deployed with the D1 migration in cloudflare-worker/migrations/0001_payment_sync_events.sql before the app can sync.
+
+## Build
+
+The GitHub Actions workflow builds a debug APK on pushes to this directory. Download the `sougo-pay-sync-debug-apk` artifact from the successful workflow run. The APK is for testing only and is not a Play Store release.
