@@ -82,7 +82,7 @@ class MainActivity : Activity() {
         url = EditText(this).apply {
             hint = "https://your-worker.workers.dev"
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setText(prefs.getString("worker_url", "https://sougo-pay-sync.avgovardhanreddy2002.workers.dev"))
             setTextColor(ink)
             setHintTextColor(muted)
