@@ -94,7 +94,7 @@ class MainActivity : Activity() {
         token = EditText(this).apply {
             hint = "Paste your Cloudflare SYNC_TOKEN"
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(SecureTokenStore.read(this@MainActivity) ?: "")
             setTextColor(ink)
