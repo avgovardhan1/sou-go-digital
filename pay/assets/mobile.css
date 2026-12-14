@@ -1,0 +1,91 @@
+/* SouGo Pay — mobile layout overrides */
+:root{color-scheme:light}
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+*{box-sizing:border-box}
+button{touch-action:manipulation}
+#dashboardView[hidden],#loginView[hidden],.admin-feature[hidden],[hidden]{display:none!important}
+.topbar{width:100%;height:auto;min-height:76px;padding:10px clamp(12px,4vw,24px);gap:12px}
+.topbar .brand-image{display:flex;align-items:center;flex:0 1 230px;min-width:0;max-width:55%}
+.topbar .brand-image img{display:block;width:100%;max-width:220px;height:auto;max-height:68px;object-fit:contain;object-position:left center}
+.topbar-right{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0}
+.topbar-right .back-link{font-size:11px;white-space:nowrap}
+.shell,.admin-shell{width:100%;max-width:1160px;margin:24px auto 30px;padding:0 18px}
+.admin-shell{margin-top:28px}
+.login-panel{width:100%;max-width:460px;margin:0 auto;padding:clamp(22px,5vw,38px)}
+.login-panel h1{font-size:clamp(32px,8vw,42px);line-height:1.1}
+.login-panel form{margin-top:22px}
+.login-panel input{min-height:48px;font-size:16px}
+.dash-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin-bottom:18px}
+.dash-head h1{font-size:clamp(31px,6vw,44px);line-height:1.1;letter-spacing:-1.5px}
+.dash-head .panel-sub{font-size:12px;line-height:1.6}
+.admin-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-head-actions .btn{min-height:44px}
+.alerts-control{display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:0;margin:0 0 18px;padding:18px 20px;border:1px solid rgba(60,52,137,.16);border-radius:17px;background:#fff;box-shadow:0 10px 28px rgba(39,31,103,.05)}
+.alerts-control>div{min-width:0}
+.alerts-control b,.alerts-control span{display:block}
+.alerts-control b{font:800 14px Manrope,sans-serif;color:#211c50}
+.alerts-control span{margin-top:5px;font-size:11px;line-height:1.55;color:#77728f}
+.alerts-control #enableAlertsBtn{display:inline-flex;align-items:center;justify-content:center;min-width:190px;min-height:48px;white-space:normal}
+.admin-highlights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 18px}
+.admin-highlights>div{min-width:0;padding:15px;border:1px solid var(--line);border-radius:15px;background:#fff}
+.admin-highlights span{line-height:1.45}
+.admin-feature-nav{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;margin:18px 0 12px;padding:2px 1px 9px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.admin-feature-nav::-webkit-scrollbar{display:none}
+.admin-feature-nav button{flex:0 0 auto;white-space:nowrap;min-height:42px}
+.panel.admin-feature{min-width:0;padding:clamp(14px,3vw,28px);margin-bottom:16px}
+.toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.toolbar>div:first-child{min-width:0}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;max-width:100%}
+.filters input{min-width:0;max-width:100%;margin:0;min-height:42px}
+.payment-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.payment-tab{min-width:0;min-height:50px;padding:10px 12px;line-height:1.35}
+.table-wrap{width:100%;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.table-wrap table{min-width:780px}
+.analytics-cards{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+.analytics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.feature-form{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+@media(max-width:760px){
+ .topbar{min-height:70px;padding:9px 15px}
+ .topbar .brand-image{flex-basis:190px;max-width:56%}
+ .topbar .brand-image img{max-width:190px;max-height:60px}
+ .topbar-right .secure{display:none}
+ .topbar-right .back-link{font-size:10px}
+ .shell,.admin-shell{padding:0 15px;margin-top:18px}
+ .dash-head{display:flex;flex-direction:column;align-items:stretch;gap:13px;margin-bottom:15px}
+ .admin-head-actions{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:8px}
+ .admin-head-actions .btn{width:100%;min-width:0;min-height:46px;padding:10px 8px;justify-content:center;font-size:11px}
+ .alerts-control{display:flex;flex-direction:column;align-items:stretch;gap:13px;padding:16px;margin-bottom:14px}
+ .alerts-control #enableAlertsBtn{width:100%;min-width:0;min-height:50px}
+ .admin-highlights{grid-template-columns:1fr;gap:8px}
+ .admin-highlights>div{padding:12px 14px}
+ .admin-feature-nav{margin-top:14px}
+ .panel.admin-feature{padding:15px 12px;border-radius:17px}
+ .toolbar{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ .filters{display:grid;grid-template-columns:1fr 1fr;width:100%}
+ .filters input[type=search]{grid-column:1/-1;width:100%}
+ .filters input[type=date]{width:100%;grid-column:auto}
+ .filters button{width:100%;min-height:43px;justify-content:center}
+ .payment-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:13px 0 10px}
+ .payment-tab{min-height:54px;padding:9px 8px;font-size:10px;gap:4px}
+ .payment-tab span{flex:0 0 auto;min-width:22px}
+ .tab-caption,.admin-note{font-size:10px;line-height:1.6}
+ .analytics-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .analytics-card{padding:13px}
+ .analytics-card b{font-size:19px}
+ .analytics-grid{grid-template-columns:1fr;gap:10px}
+ .feature-form{grid-template-columns:1fr}
+ .login-panel{padding:24px 20px}
+ .login-panel input{font-size:16px}
+ .panel{padding:19px}
+}
+@media(max-width:390px){
+ .topbar .brand-image{flex-basis:160px;max-width:52%}
+ .topbar .brand-image img{max-width:160px}
+ .topbar-right .back-link{font-size:9px}
+ .admin-shell,.shell{padding:0 11px}
+ .admin-head-actions .btn{font-size:10px}
+ .filters{grid-template-columns:1fr}
+ .filters input[type=date],.filters button{grid-column:1/-1}
+ .payment-tab{font-size:9px;padding:8px 6px}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
