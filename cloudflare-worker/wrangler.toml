@@ -7,9 +7,4 @@ workers_dev = true
 binding = "DB"
 database_name = "sougo-payments-db"
 database_id = "aa4f1962-60a1-4e73-9563-22b29719c715"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "sougo-payments-db"
-database_id = "aa4f1962-60a1-4e73-9563-22b29719c715"
 migrations_dir = "migrations"
