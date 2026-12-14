@@ -1,0 +1,1 @@
+The APK is built by the root GitHub Actions workflow at .github/workflows/build-sougo-pay-sync.yml. It is a debug build for initial device testing, not a Play Store release. Automatic matching remains fail-closed until PhonePe notifications expose the exact SouGo order reference and UTR.
