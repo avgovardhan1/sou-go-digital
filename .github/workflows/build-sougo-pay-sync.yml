@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "sougo-pay-sync/**"
+      - ".github/workflows/build-sougo-pay-sync.yml"
 jobs:
   build:
     runs-on: ubuntu-latest
