@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
@@ -35,33 +36,35 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 8)
         })
         root.addView(TextView(this).apply {
-            text = "Only PhonePe notifications containing a matching SouGo payment reference, amount and UTR are forwarded. Other notifications stay on this phone."
+            text = "Only PhonePe notifications containing an exact SouGo payment reference, amount and UTR are forwarded. Other notifications stay on this phone."
             textSize = 14f
         })
-        root.addView(label("SouGo Pay Worker URL"))
+        root.addView(label("SouGo Pay Sync Worker URL"))
         url = EditText(this).apply {
-            hint = "https://your-worker.workers.dev"
+            hint = "https://sougo-pay-sync.your-subdomain.workers.dev"
             setSingleLine(true)
-            setText(prefs.getString("worker_url", "https://sougo-payment-system.avgovardhanreddy2002.workers.dev"))
+            setText(prefs.getString("worker_url", "https://sougo-pay-sync.avgovardhanreddy2002.workers.dev"))
         }
         root.addView(url, ViewGroup.LayoutParams(-1, -2))
         root.addView(label("Sync token"))
         token = EditText(this).apply {
             hint = "Paste the SYNC_TOKEN configured in Cloudflare"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
-            setText(prefs.getString("sync_token", ""))
+            setText(SecureTokenStore.read(this@MainActivity) ?: "")
         }
         root.addView(token, ViewGroup.LayoutParams(-1, -2))
         root.addView(Button(this).apply {
             text = "Save connection"
             setOnClickListener {
                 val cleanUrl = url.text.toString().trim().trimEnd('/')
-                if (!cleanUrl.startsWith("https://") || token.text.isBlank()) {
-                    status.text = "Enter an HTTPS Worker URL and the Cloudflare sync token."
+                val secret = token.text.toString().trim()
+                if (!cleanUrl.startsWith("https://") || secret.length < 32) {
+                    status.text = "Enter an HTTPS Worker URL and a valid Cloudflare sync token."
                 } else {
-                    prefs.edit().putString("worker_url", cleanUrl)
-                        .putString("sync_token", token.text.toString().trim()).apply()
-                    status.text = "Connection settings saved on this phone."
+                    prefs.edit().putString("worker_url", cleanUrl).apply()
+                    SecureTokenStore.save(this@MainActivity, secret)
+                    status.text = "Connection settings saved securely on this phone."
                 }
             }
         })
@@ -72,7 +75,7 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             textSize = 14f
             setPadding(0, 18, 0, 0)
-            text = "Notification access must be enabled manually in Android Settings."
+            text = "Enable notification access for SouGo Pay Sync in Android Settings. Keep PhonePe notifications enabled."
         }
         root.addView(status)
         setContentView(root)
