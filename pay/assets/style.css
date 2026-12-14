@@ -31,3 +31,29 @@
   .admin-head-actions #enableAlertsBtn{display:inline-flex!important;visibility:visible!important;opacity:1!important;min-height:46px;width:100%;justify-content:center;order:0;background:#3C3489;color:#fff;border:1px solid #3C3489}
   .admin-head-actions #refreshBtn,.admin-head-actions #logoutBtn{width:100%;min-height:44px;justify-content:center}
 }
+
+
+/* SouGo Digital official brand header and reliable mobile admin alerts */
+.topbar .brand-image{display:inline-flex;align-items:center;flex:0 0 auto;max-width:min(48vw,280px)}
+.topbar .brand-image img{display:block;width:clamp(155px,24vw,230px);height:auto;max-height:82px;object-fit:contain}
+@media(max-width:560px){
+  .topbar{height:auto;min-height:78px;padding:8px 14px;gap:10px}
+  .topbar .brand-image{max-width:58vw}
+  .topbar .brand-image img{width:clamp(145px,46vw,190px);max-height:74px}
+  .topbar .secure{font-size:9px;white-space:nowrap}
+  .topbar .secure i{margin-right:5px}
+}
+.alerts-control{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0 0 22px;padding:18px 20px;border:1px solid rgba(60,52,137,.16);border-radius:16px;background:#fff;box-shadow:0 10px 28px rgba(39,31,103,.05)}
+.alerts-control>div{min-width:0}
+.alerts-control b,.alerts-control span{display:block}
+.alerts-control b{font:800 14px Manrope,sans-serif;color:#211c50}
+.alerts-control span{margin-top:5px;font-size:11px;line-height:1.5;color:#77728f}
+.alerts-control #enableAlertsBtn{width:auto;min-width:190px;min-height:46px;justify-content:center;flex:0 0 auto}
+@media(max-width:560px){
+  .admin-shell{margin-top:20px}
+  .dash-head{display:flex;flex-direction:column;align-items:stretch;gap:14px}
+  .admin-head-actions{width:100%;display:flex;flex-direction:row;align-items:stretch;justify-content:stretch;gap:8px}
+  .admin-head-actions .btn{flex:1;min-width:0;justify-content:center;padding:12px 8px}
+  .alerts-control{display:flex!important;flex-direction:column;align-items:stretch;gap:12px;margin:16px 0;padding:16px}
+  .alerts-control #enableAlertsBtn{display:inline-flex!important;width:100%;min-width:0;min-height:48px}
+}
