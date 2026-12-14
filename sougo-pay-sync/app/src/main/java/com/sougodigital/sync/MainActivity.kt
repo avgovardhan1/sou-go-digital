@@ -299,7 +299,7 @@ class MainActivity : Activity() {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = white
+        background = rounded(white, 18)
         elevation = dp(12).toFloat()
         listOf(Triple("⌂", "Home", true), Triple("⇄", "Payments", false), Triple("⚙", "Settings", false)).forEach { item ->
             addView(LinearLayout(this@MainActivity).apply {
@@ -367,7 +367,7 @@ class MainActivity : Activity() {
                 setColor(coral)
             }
         }
-        addView(accent, FrameLayout.LayoutParams(dp((size * .19f).toInt()), dp(size * .19f.toInt()), Gravity.RIGHT or Gravity.TOP).apply {
+        addView(accent, FrameLayout.LayoutParams(dp((size * .19f).toInt()), dp((size * .19f).toInt()), Gravity.RIGHT or Gravity.TOP).apply {
             rightMargin = -dp(2); topMargin = -dp(2)
         })
         addView(label("↗", size * .12f, deep, true).apply { gravity = Gravity.CENTER })
@@ -426,7 +426,7 @@ class MainActivity : Activity() {
         if (stroke != null) setStroke(dp(1), stroke)
     }
 
-    private fun LinearLayout.setMargins(top: Int = 0, bottom: Int = 0) {
+    private fun FrameLayout.setMargins(top: Int = 0, bottom: Int = 0) {\n        val p = layoutParams as? FrameLayout.LayoutParams ?: FrameLayout.LayoutParams(-1, -2)\n        p.topMargin = dp(top)\n        p.bottomMargin = dp(bottom)\n        layoutParams = p\n    }\n\n    private fun LinearLayout.setMargins(top: Int = 0, bottom: Int = 0) {
         val p = layoutParams as? LinearLayout.LayoutParams ?: LinearLayout.LayoutParams(-1, -2)
         p.topMargin = dp(top)
         p.bottomMargin = dp(bottom)
