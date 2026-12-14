@@ -1,8 +1,8 @@
 package com.sougodigital.sync
 
+import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import android.app.Notification
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -27,16 +27,16 @@ class PhonePeNotificationListener : NotificationListenerService() {
         val text = parts.joinToString(" ").replace(Regex("\\s+"), " ").trim()
         if (text.isBlank() || !INCOMING.containsMatchIn(text)) return
 
-        val paymentId = PAYMENT_ID.find(text)?.value ?: return
+        val paymentId = PAYMENT_ID.find(text)?.value?.uppercase() ?: return
         val amountText = AMOUNT.find(text)?.groupValues?.getOrNull(1) ?: return
         val utr = UTR.find(text)?.groupValues?.getOrNull(1)?.uppercase() ?: return
         val amountPaise = amountText.replace(",", "").toBigDecimalOrNull()
-            ?.movePointRight(2)?.longValueExactOrNull() ?: return
+            ?.longValueExactOrNull() ?: return
         if (amountPaise <= 0) return
 
         val workerUrl = prefs.getString("worker_url", "")?.trimEnd('/') ?: return
-        val syncToken = prefs.getString("sync_token", "") ?: return
-        if (!workerUrl.startsWith("https://") || syncToken.isBlank()) return
+        val syncToken = SecureTokenStore.read(this) ?: return
+        if (!workerUrl.startsWith("https://")) return
 
         val body = JSONObject().apply {
             put("paymentId", paymentId)
@@ -61,7 +61,7 @@ class PhonePeNotificationListener : NotificationListenerService() {
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
                 stream?.use { it.readBytes() }
             } catch (_: Exception) {
-                // Fail closed. A later eligible notification can be processed again.
+                // Fail closed. The notification is not treated as a successful payment.
             } finally {
                 connection?.disconnect()
             }
@@ -74,13 +74,13 @@ class PhonePeNotificationListener : NotificationListenerService() {
     }
 
     private fun java.math.BigDecimal.longValueExactOrNull(): Long? =
-        try { longValueExact() } catch (_: ArithmeticException) { null }
+        try { movePointRight(2).longValueExact() } catch (_: ArithmeticException) { null }
 
     companion object {
         private const val PHONEPE_PACKAGE = "com.phonepe.app"
         private val INCOMING = Regex("(?i)\\b(received|credited|received from|money received)\\b")
-        private val PAYMENT_ID = Regex("(?i)\\bSG[A-Z0-9]{12,40}\\b")
-        private val AMOUNT = Regex("(?:₹|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)", RegexOption.IGNORE_CASE)
-        private val UTR = Regex("(?i)(?:UTR|UPI\\s*(?:ref(?:erence)?|txn)|transaction\\s*(?:id|ref(?:erence)?))\\s*[:#-]?\\s*([A-Z0-9]{8,24})")
+        private val PAYMENT_ID = Regex("(?i)\\bSG[A-Z0-9]{18,40}\\b")
+        private val AMOUNT = Regex("(?:₹\\s*|INR\\s*|Rs\\.?\\s*)([0-9,]+(?:\\.[0-9]{1,2})?)", RegexOption.IGNORE_CASE)
+        private val UTR = Regex("(?i)(?:UTR(?:\\s*(?:no\\.?|number))?|UPI\\s*(?:ref(?:erence)?(?:\\s*no\\.?)?|txn)|transaction\\s*(?:id|ref(?:erence)?))\\s*[:#-]?\\s*([A-Z0-9]{8,24})")
     }
 }
