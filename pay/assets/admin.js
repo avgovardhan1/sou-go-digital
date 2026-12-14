@@ -4,6 +4,9 @@ let csrfToken = '';
 let payments = [];
 let activeTab = 'created';
 let loading = false;
+let paymentBaselineReady = false;
+let knownPendingIds = new Set();
+let refreshTimer = null;
 
 $('#year').textContent = new Date().getFullYear();
 
@@ -49,21 +52,41 @@ function dateLabel(seconds) {
   return seconds ? new Date(Number(seconds) * 1000).toLocaleString('en-IN') : '—';
 }
 
+function filteredPayments() {
+  const search = $('#paymentSearch').value.trim().toLowerCase();
+  const from = $('#dateFrom')?.value ? new Date($('#dateFrom').value + 'T00:00:00').getTime() / 1000 : 0;
+  const to = $('#dateTo')?.value ? new Date($('#dateTo').value + 'T23:59:59').getTime() / 1000 : Infinity;
+  return payments.filter(p => {
+    if (bucket(p) !== activeTab) return false;
+    const created = Number(p.created_at || 0);
+    if (created < from || created > to) return false;
+    if (!search) return true;
+    return [p.payment_id, p.customer_name, p.phone, p.email, p.description].some(v => String(v || '').toLowerCase().includes(search));
+  });
+}
+
+function notifyNewPending() {
+  const pending = payments.filter(p => p.status === 'pending_verification');
+  const currentIds = new Set(pending.map(p => p.payment_id));
+  if (paymentBaselineReady && 'Notification' in window && Notification.permission === 'granted') {
+    pending.filter(p => !knownPendingIds.has(p.payment_id)).forEach(p => {
+      new Notification('SouGo Pay · Payment needs review', {
+        body: `${p.customer_name} submitted ${money(p.amount_paise)} for verification. Check your bank credit before approving.`,
+        tag: `sougo-${p.payment_id}`
+      });
+    });
+  }
+  knownPendingIds = currentIds;
+  paymentBaselineReady = true;
+}
+
 function render() {
   const search = $('#paymentSearch').value.trim().toLowerCase();
   const buckets = { created: 0, pending_verification: 0, approved: 0, closed: 0 };
   payments.forEach(p => buckets[bucket(p)]++);
   Object.entries(buckets).forEach(([key, count]) => { $(`#count-${key}`).textContent = count; });
 
-  const from=$('#dateFrom')?.value?new Date($('#dateFrom').value+'T00:00:00').getTime()/1000:0;
-  const to=$('#dateTo')?.value?new Date($('#dateTo').value+'T23:59:59').getTime()/1000:Infinity;
-  const visible = payments.filter(p => {
-    if (bucket(p) !== activeTab) return false;
-    const created=Number(p.created_at||0);
-    if(created<from||created>to)return false;
-    if (!search) return true;
-    return [p.payment_id, p.customer_name, p.phone, p.email, p.description].some(v => String(v || '').toLowerCase().includes(search));
-  });
+  const visible = filteredPayments();
 
   const captions = {
     created: 'Payment requests created by customers. These have not yet been submitted for verification.',
@@ -104,6 +127,7 @@ async function loadPayments() {
   try {
     const data = await api('/api/admin/payments?limit=200&offset=0');
     payments = Array.isArray(data.payments) ? data.payments : [];
+    notifyNewPending();
     render();
     if (data.hasMore) $('#dashMessage').textContent = 'Showing the latest 200 records. Older records are not included in this view yet.';
     else $('#dashMessage').textContent = '';
@@ -127,17 +151,32 @@ function setTab(tab) {
 document.querySelectorAll('.payment-tab').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
 $('#paymentSearch').addEventListener('input', render);
 $('#dateFrom').addEventListener('change',render);$('#dateTo').addEventListener('change',render);
+
+$('#enableAlertsBtn').addEventListener('click', async () => {
+  if (!('Notification' in window)) {
+    toast('This browser does not support notifications.');
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission === 'granted') {
+    $('#enableAlertsBtn').textContent = 'Payment alerts enabled';
+    toast('Browser alerts enabled while this admin dashboard is available.');
+  } else {
+    toast('Notification permission was not granted.');
+  }
+});
+
 $('#refreshBtn').addEventListener('click', loadPayments);
 $('#exportExcelBtn').addEventListener('click',()=>{
   const rows=[['Payment ID','Customer','Phone','Email','Amount INR','Status','Created At','Receipt']];
-  payments.forEach(p=>rows.push([p.payment_id,p.customer_name,p.phone,p.email||'',(Number(p.amount_paise||0)/100).toFixed(2),isExpired(p)?'expired':p.status,dateLabel(p.created_at),p.receipt_number||'']));
+  filteredPayments().forEach(p=>rows.push([p.payment_id,p.customer_name,p.phone,p.email||'',(Number(p.amount_paise||0)/100).toFixed(2),isExpired(p)?'expired':p.status,dateLabel(p.created_at),p.receipt_number||'']));
   const table='<table>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</table>';
   const blob=new Blob(['\ufeff<html><head><meta charset="utf-8"></head><body>'+table+'</body></html>'],{type:'application/vnd.ms-excel'});
   const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='sougo-payment-report.xls';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 $('#exportBtn').addEventListener('click', () => {
   const rows = [['Payment ID', 'Customer', 'Phone', 'Email', 'Amount INR', 'Status', 'Created At']];
-  payments.forEach(p => rows.push([p.payment_id, p.customer_name, p.phone, p.email || '', (Number(p.amount_paise || 0) / 100).toFixed(2), isExpired(p) ? 'expired' : p.status, dateLabel(p.created_at)]));
+  filteredPayments().forEach(p => rows.push([p.payment_id, p.customer_name, p.phone, p.email || '', (Number(p.amount_paise || 0) / 100).toFixed(2), isExpired(p) ? 'expired' : p.status, dateLabel(p.created_at)]));
   const csv = rows.map(row => row.map(value => `"${String(value ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a'); link.href = url; link.download = 'sougo-payment-report.csv'; link.click(); URL.revokeObjectURL(url);
@@ -172,6 +211,8 @@ $('#paymentsBody').addEventListener('click', async event => {
       toast(action === 'approve' ? `Payment approved · Receipt ${result.receiptNumber || ''}` : 'Payment rejected');
     }
     await loadPayments();
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => { if (!document.hidden) loadPayments(); }, 20000);
   } catch (error) {
     toast(error.message);
     button.disabled = false;
@@ -264,6 +305,10 @@ $('#logoutBtn').addEventListener('click', async () => {
   try { await api('/api/admin/logout', { method: 'POST', body: '{}' }); } catch {}
   csrfToken = '';
   payments = [];
+  paymentBaselineReady = false;
+  knownPendingIds = new Set();
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = null;
   $('#dashboardView').hidden = true;
   $('#loginView').hidden = false;
   toast('Signed out');
@@ -276,5 +321,7 @@ $('#logoutBtn').addEventListener('click', async () => {
     $('#loginView').hidden = true;
     $('#dashboardView').hidden = false;
     await loadPayments();
+    if (refreshTimer) clearInterval(refreshTimer);
+    refreshTimer = setInterval(() => { if (!document.hidden) loadPayments(); }, 20000);
   } catch {}
 })();
