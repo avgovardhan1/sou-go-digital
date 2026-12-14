@@ -1,11 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="560" height="300" viewBox="0 0 560 300">
-<rect width="560" height="300" fill="#fff"/>
-<g transform="translate(212 8)">
- <rect width="136" height="136" rx="31" fill="#3c3489"/>
- <text x="68" y="91" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="57" font-weight="400" letter-spacing="-2">SG</text>
- <circle cx="130" cy="8" r="27" fill="#f0997b"/>
- <path d="M120 27 L142 5 M124 5 H142 V23" fill="none" stroke="#211b38" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-</g>
-<text x="280" y="226" text-anchor="middle" font-family="Arial,sans-serif" font-size="43" font-weight="400" fill="#101010" letter-spacing="-1.5">SouGo<tspan fill="#d85b35">Digital</tspan></text>
-<text x="280" y="260" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" fill="#777" letter-spacing=".2">Websites that go further</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="48" viewBox="0 0 300 48" role="img" aria-labelledby="title">
+<title id="title">SouGo Digital</title>
+<defs><symbol id="lg" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#3C3489"/><text x="24" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="20" fill="#fff">SG</text><circle cx="39" cy="9" r="8" fill="#F0997B"/><path d="M35.5 12.5L42 6M37.5 6H42V10.5" fill="none" stroke="#4A1B0C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></defs>
+<use href="#lg" width="48" height="48"/>
+<text x="60" y="32" font-family="DM Sans,Arial,sans-serif" font-size="24" fill="#14113A"><tspan font-weight="400">Sou</tspan><tspan font-weight="700">Go</tspan><tspan font-weight="400"> Digital</tspan></text>
 </svg>
