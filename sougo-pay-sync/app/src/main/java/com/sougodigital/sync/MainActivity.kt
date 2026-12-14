@@ -367,7 +367,7 @@ class MainActivity : Activity() {
                 setColor(coral)
             }
         }
-        addView(accent, FrameLayout.LayoutParams(dp(size * .19f.toInt()), dp(size * .19f.toInt()), Gravity.RIGHT or Gravity.TOP).apply {
+        addView(accent, FrameLayout.LayoutParams(dp((size * .19f).toInt()), dp(size * .19f.toInt()), Gravity.RIGHT or Gravity.TOP).apply {
             rightMargin = -dp(2); topMargin = -dp(2)
         })
         addView(label("↗", size * .12f, deep, true).apply { gravity = Gravity.CENTER })
