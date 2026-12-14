@@ -181,8 +181,7 @@ class MainActivity : Activity() {
             background = rounded(Color.argb(38, 255, 255, 255), 30)
         })
         stack.addView(top)
-        stack.addView(label("Your money.
-Your clarity.", 29f, white, true).apply {
+        stack.addView(label("Your money.\nYour clarity.", 29f, white, true).apply {
             setPadding(0, dp(22), 0, dp(8))
             letterSpacing = -.035f
         })
@@ -245,8 +244,7 @@ Your clarity.", 29f, white, true).apply {
         setPadding(dp(17), dp(17), dp(17), dp(17))
         background = rounded(deep, 19)
         addView(label("SMART RECONCILIATION", 8f, coral, true).apply { letterSpacing = .13f })
-        addView(label("Right payment.
-Right order. Every time.", 20f, white, true).apply {
+        addView(label("Right payment.\nRight order. Every time.", 20f, white, true).apply {
             setPadding(0, dp(8), 0, dp(7))
         })
         addView(label("Match verified bank credits to pending SouGo orders using exact amount, UTR and transaction reference.", 11f, Color.rgb(202, 199, 225), false))
