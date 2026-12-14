@@ -57,3 +57,67 @@
   .alerts-control{display:flex!important;flex-direction:column;align-items:stretch;gap:12px;margin:16px 0;padding:16px}
   .alerts-control #enableAlertsBtn{display:inline-flex!important;width:100%;min-width:0;min-height:48px}
 }
+
+
+/* Final responsive pass: mobile-first admin controls, navigation and data tables */
+html,body{max-width:100%;overflow-x:hidden}
+img,svg{max-width:100%}
+button{touch-action:manipulation}
+#dashboardView[hidden],#loginView[hidden],.admin-feature[hidden],[hidden]{display:none!important}
+.alerts-control{min-width:0}
+.admin-shell{width:100%}
+.admin-feature-nav{scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.admin-feature-nav::-webkit-scrollbar{display:none}
+.table-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
+.table-wrap table{min-width:780px}
+@media(max-width:700px){
+ .admin-shell{margin:24px auto 28px;padding:0 16px;width:100%}
+ .topbar{padding:10px 16px;min-height:74px;height:auto;gap:10px}
+ .topbar .brand-image{max-width:62%;min-width:0}
+ .topbar .brand-image img{width:100%;max-width:210px;max-height:68px;object-fit:contain}
+ .topbar-right{min-width:0;gap:8px}
+ .topbar-right .back-link{font-size:10px;white-space:nowrap}
+ .dash-head{display:flex;flex-direction:column;align-items:stretch;gap:14px;margin-bottom:18px}
+ .dash-head h1{font-size:clamp(30px,8vw,38px);line-height:1.12;letter-spacing:-1.5px}
+ .dash-head .panel-sub{font-size:12px;line-height:1.55}
+ .admin-head-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+ .admin-head-actions .btn{width:100%;min-width:0;min-height:44px;padding:10px 8px;font-size:11px;justify-content:center}
+ .alerts-control{display:flex!important;flex-direction:column;align-items:stretch;gap:12px;padding:16px;margin:0 0 16px;border-radius:16px}
+ .alerts-control>div{width:100%}
+ .alerts-control b{font-size:14px}
+ .alerts-control span{font-size:11px;line-height:1.55}
+ .alerts-control #enableAlertsBtn{display:flex!important;width:100%;min-width:0;min-height:48px;justify-content:center;font-size:12px}
+ .admin-highlights{grid-template-columns:1fr;gap:8px;margin-bottom:16px}
+ .admin-highlights>div{padding:13px 15px}
+ .admin-feature-nav{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:7px;margin:16px 0 12px;padding:2px 1px 8px}
+ .admin-feature-nav button{flex:0 0 auto;padding:11px 14px;font-size:11px}
+ .panel.admin-feature{padding:16px 13px;border-radius:17px;margin-bottom:14px}
+ .toolbar{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ .toolbar>div:first-child{padding:0}
+ .toolbar b{font-size:15px}
+ .toolbar span{font-size:11px;line-height:1.5}
+ .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+ .filters input{width:100%;min-width:0;min-height:42px;grid-column:1/-1;font-size:12px}
+ .filters input[type=date]{grid-column:auto}
+ .filters button{width:100%;min-height:42px;justify-content:center}
+ .payment-tabs{grid-template-columns:1fr 1fr;gap:7px;margin:14px 0 10px}
+ .payment-tab{min-width:0;min-height:54px;padding:10px 9px;font-size:10px;line-height:1.3;gap:5px}
+ .payment-tab span{flex:0 0 auto;min-width:22px;height:22px}
+ .tab-caption,.admin-note{font-size:10px;line-height:1.6}
+ .table-wrap{border-radius:12px}
+ .analytics-cards{grid-template-columns:1fr 1fr;gap:8px}
+ .analytics-card{padding:13px}
+ .analytics-card b{font-size:19px}
+ .analytics-grid{grid-template-columns:1fr;gap:10px}
+ .feature-form{grid-template-columns:1fr;gap:10px}
+ .login-panel{width:100%;max-width:460px;padding:24px 20px}
+ .login-panel h1{font-size:34px}
+}
+@media(max-width:380px){
+ .admin-shell{padding:0 11px}
+ .admin-head-actions{grid-template-columns:1fr 1fr}
+ .payment-tab{font-size:9px;padding:9px 7px}
+ .filters{grid-template-columns:1fr}
+ .filters input[type=date],.filters button{grid-column:1/-1}
+ .topbar .brand-image img{max-width:165px}
+}
