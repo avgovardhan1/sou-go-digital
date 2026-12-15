@@ -172,12 +172,17 @@ dialog{background:var(--bg2);color:var(--ink);border:1px solid var(--line);borde
 dialog::backdrop{background:rgba(4,3,16,.72);backdrop-filter:blur(4px)}
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--ink);color:var(--bg);border-radius:99px;padding:12px 24px;opacity:0;transition:.4s;z-index:95;pointer-events:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#pre{position:fixed;inset:0;z-index:100;background:#FBFAFF;color:#14113A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .28s ease,visibility .28s ease}
+#pre{position:fixed;inset:0;z-index:100;background:radial-gradient(ellipse at 50% 44%,#fff 0%,#FBFAFF 58%,#F0EEFA 100%);color:#14113A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:17px;transition:opacity .45s ease,visibility .45s ease}
 #pre.out{opacity:0;visibility:hidden}
-#pre svg{width:78px;height:78px;animation:in .48s cubic-bezier(.2,.7,.2,1) both}
-#pre span{font:600 2rem system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.03em;animation:in .48s .08s cubic-bezier(.2,.7,.2,1) both}#pre b{color:#E2562B;font-weight:600}
-#pre i{width:120px;height:2px;background:rgba(60,52,137,.12);overflow:hidden;position:relative}#pre i::after{content:"";position:absolute;inset:0;background:#E2562B;animation:ld .58s ease-in-out forwards}
-@keyframes ld{from{transform:translateX(-100%)}}
+#pre .pre-brand{display:flex;align-items:center;gap:13px;animation:pre-rise .65s cubic-bezier(.2,.8,.2,1) both}
+#pre svg{width:58px;height:58px;display:block;filter:drop-shadow(0 7px 12px rgba(60,52,137,.16))}
+#pre .pre-brand span{font:700 30px/1 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.055em}#pre b{color:#E2562B;font-weight:700}
+#pre .pre-caption{margin-top:7px;font:700 9px/1.4 system-ui,sans-serif;letter-spacing:.24em;color:#77738F}
+#pre .pre-track{width:190px;height:3px;border-radius:99px;background:#E8E5F2;overflow:hidden;position:relative;margin-top:3px}
+#pre .pre-track span{display:block;width:36%;height:100%;border-radius:99px;background:linear-gradient(90deg,#3C3489,#E2562B);box-shadow:0 0 12px rgba(226,86,43,.35);animation:pre-flow 1.25s cubic-bezier(.55,.05,.35,.95) infinite}
+#pre .pre-dots{display:flex;gap:5px;margin-top:1px}#pre .pre-dots i{width:4px;height:4px;border-radius:50%;background:#B8B3D1;animation:pre-dot .9s ease-in-out infinite alternate}#pre .pre-dots i:nth-child(2){animation-delay:.18s}#pre .pre-dots i:nth-child(3){animation-delay:.36s}
+@keyframes pre-flow{0%{transform:translateX(-110%)}100%{transform:translateX(300%)}}
+@keyframes pre-dot{to{opacity:.35;transform:translateY(-3px)}}@keyframes pre-rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .rv{opacity:0;transform:translateY(10px);transition:opacity .24s ease var(--d,0s),transform .24s ease var(--d,0s)}.rv.in{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.ch .l{stroke-dashoffset:0}}
 
@@ -633,7 +638,7 @@ body::after{display:none!important}
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="lg" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#3C3489"/><text x="24" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="20" fill="#fff">SG</text><circle cx="39" cy="9" r="8" fill="#F0997B"/><path d="M35.5 12.5L42 6M37.5 6H42V10.5" fill="none" stroke="#4A1B0C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol></svg>
-<div id="pre"><svg><use href="#lg"/></svg><span>Sou<b>Go</b> Digital</span><i></i></div>
+<div id="pre"><div class="pre-brand"><svg viewBox="0 0 48 48" role="img" aria-label="SouGo Digital"><rect width="48" height="48" rx="13" fill="#3C3489"/><text x="24" y="31" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="20" fill="#fff">SG</text><circle cx="39" cy="9" r="8" fill="#F0997B"/><path d="M35.5 12.5L42 6M37.5 6H42V10.5" fill="none" stroke="#4A1B0C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Sou<b>Go</b> Digital</span></div><div class="pre-caption">PREPARING YOUR DIGITAL EXPERIENCE</div><div class="pre-track"><span></span></div><div class="pre-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>
 <div class="aur" aria-hidden="true"><i></i><i></i><i></i></div>
 <div id="prog"></div>
 <header><div class="w"><div class="bar">
@@ -1215,7 +1220,7 @@ $("gdl").onclick=()=>{try{const x=GUIDES[gi],txt=x[0]+"\nSouGo Digital\n\n"+x[3]
 (()=>{const v=$("gt-visitors"),r=$("gt-rate"),a=$("gt-value");if(!v||!r||!a)return;const money=n=>new Intl.NumberFormat("en-IN",{style:"currency",currency:"INR",maximumFractionDigits:0}).format(n);const calc=()=>{const visitors=+v.value,rate=+r.value,value=Math.max(0,+a.value||0),leads=Math.round(visitors*rate/100);$("gt-visitors-v").textContent=visitors.toLocaleString("en-IN");$("gt-rate-v").textContent=rate+"%";$("gt-leads").textContent=leads.toLocaleString("en-IN");$("gt-total").textContent=money(leads*value)};[v,r,a].forEach(x=>x.addEventListener("input",calc));calc();const checks=qa(".launch-check"),update=()=>{const done=checks.filter(x=>x.checked).length,pct=done/checks.length*100;$("launch-bar").style.width=pct+"%";$("launch-count").textContent=done+" of "+checks.length+" completed"};checks.forEach(x=>x.addEventListener("change",update));update()})();
 
 
-setTimeout(()=>$("pre").classList.add("out"),260);
+setTimeout(()=>$("pre").classList.add("out"),1600);
 </script>
 
 <!-- SouGo Digital: cinematic Christmas + New Year opening celebration -->
@@ -1300,10 +1305,36 @@ setTimeout(()=>$("pre").classList.add("out"),260);
     p.style.setProperty('--dx',(Math.random()*240-120)+'px');
     stage.appendChild(p);
   }
-  window.setTimeout(()=>stage.classList.add('hb-fade'),5200);
-  window.setTimeout(()=>stage.remove(),6200);
+  window.setTimeout(()=>stage.classList.add('hb-fade'),3200);
+  window.setTimeout(()=>stage.remove(),4100);
 })();
 </script>
+
+
+<style id="mobile-festive-enhancement">
+@media (max-width:640px){
+  /* Keep the desktop Santa from covering mobile content and WhatsApp controls. */
+  #christmas-santa{display:none!important}
+  #christmas-snow{opacity:.42}
+  /* Mobile-only animated festive corner ornaments: decorative and never block taps. */
+  #mobile-festive-pop{
+    display:block;position:fixed;z-index:47;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom,0px));
+    height:58px;pointer-events:none;overflow:hidden;
+  }
+  #mobile-festive-pop .mfp{
+    position:absolute;bottom:0;font-size:clamp(22px,7vw,30px);
+    filter:drop-shadow(0 5px 8px rgba(35,28,75,.2));
+    animation:mfp-bob 2.4s ease-in-out infinite;
+  }
+  #mobile-festive-pop .mfp:nth-child(1){left:13%;animation-delay:-.7s}
+  #mobile-festive-pop .mfp:nth-child(2){left:50%;font-size:19px;animation-delay:-1.4s}
+  #mobile-festive-pop .mfp:nth-child(3){right:13%;animation-delay:-.2s}
+  @keyframes mfp-bob{0%,100%{transform:translateY(2px) rotate(-8deg)}50%{transform:translateY(-13px) rotate(8deg)}}
+}
+@media(min-width:641px){#mobile-festive-pop{display:none}}
+@media(prefers-reduced-motion:reduce){#mobile-festive-pop .mfp{animation:none}}
+</style>
+<div id="mobile-festive-pop" aria-hidden="true"><span class="mfp">🎄</span><span class="mfp">✨</span><span class="mfp">🎁</span></div>
 
 <!-- Christmas overlay: realistic Santa cutout and visible animated snow -->
 <canvas id="christmas-snow" aria-hidden="true"></canvas>
