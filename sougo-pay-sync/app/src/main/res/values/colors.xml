@@ -1,2 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><color name="sougo_icon_background">#0D1830</color></resources>
+<resources>
+    <color name="sougo_icon_background">#21145F</color>
+</resources>
