@@ -19,8 +19,8 @@
     <!-- Coral launch arrow badge -->
     <path
         android:fillColor="#F0997B"
-        android:pathData="M79,8 A15,15 0,1 0,109 8 A15,15 0,1 0,79 8 Z"/>
+        android:pathData="M64,20 A15,15 0,1 0,94 20 A15,15 0,1 0,64 20 Z"/>
     <path
         android:fillColor="#3C1F1A"
-        android:pathData="M86,23 L99,10 L99,18 L103,18 L103,3 L88,3 L88,7 L96,7 L83,20 Z"/>
+        android:pathData="M73,27 L84,16 L84,23 L88,23 L88,9 L74,9 L74,13 L81,13 L70,24 Z"/>
 </vector>
