@@ -262,7 +262,7 @@ class MainActivity : Activity() {
     private fun bottomNav(selected: String) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        background = white
+        setBackgroundColor(white)
         elevation = dp(12).toFloat()
         setPadding(dp(3), dp(7), dp(3), dp(8))
         val items = listOf(
