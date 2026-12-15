@@ -4,23 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Foreground-only SouGo Vault mark; adaptive icon supplies the purple background. -->
+    <!-- SouGo Digital brand mark: purple SG tile with coral launch arrow. -->
     <path
         android:fillColor="#3C3489"
-        android:strokeColor="#F0997B"
-        android:strokeWidth="2.2"
-        android:strokeLineJoin="round"
-        android:pathData="M25,34 Q25,28 31,28 H77 Q83,28 83,34 V73 Q83,79 77,79 H31 Q25,79 25,73 Z"/>
-    <path
-        android:fillColor="#F0997B"
-        android:pathData="M65,43 H82 Q88,43 88,49 V60 Q88,66 82,66 H65 Q59,66 59,60 V49 Q59,43 65,43 Z"/>
+        android:pathData="M27,20 H75 Q87,20 87,32 V76 Q87,88 75,88 H27 Q15,88 15,76 V32 Q15,20 27,20 Z"/>
+    <!-- S -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M70,49 H78 V57 H70 Z"/>
+        android:pathData="M49,39 C45,35 39,34 34,36 C29,38 28,43 31,47 C33,50 38,52 43,54 C48,56 50,59 49,64 C48,69 43,72 37,71 C33,71 29,69 26,66 L29,61 C32,64 36,66 40,66 C44,66 46,64 46,61 C46,58 43,57 39,55 C33,53 28,50 27,45 C26,39 30,34 36,32 C42,30 48,32 52,35 Z"/>
+    <!-- G -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M55,35 C49,31 39,32 35,38 C31,44 36,49 45,52 C52,55 54,57 50,61 C46,65 38,63 33,60 L29,67 C37,73 50,73 57,66 C64,59 60,51 50,47 C43,44 41,43 44,40 C47,37 53,39 57,41 Z"/>
+        android:pathData="M69,37 C63,34 56,37 54,44 C52,51 54,61 60,65 C64,68 69,68 73,65 L73,57 H65 V52 H79 V68 C74,73 67,76 60,73 C50,70 46,60 47,49 C48,38 55,31 65,31 C70,31 75,33 79,37 L75,41 C73,39 71,38 69,37 Z"/>
+    <!-- Coral launch arrow badge -->
     <path
         android:fillColor="#F0997B"
-        android:pathData="M31,84 H77 Q81,84 81,88 Q81,92 77,92 H31 Q27,92 27,88 Q27,84 31,84 Z"/>
+        android:pathData="M79,8 A15,15 0,1 0,109 8 A15,15 0,1 0,79 8 Z"/>
+    <path
+        android:fillColor="#3C1F1A"
+        android:pathData="M86,23 L99,10 L99,18 L103,18 L103,3 L88,3 L88,7 L96,7 L83,20 Z"/>
 </vector>
