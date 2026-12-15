@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             background = gradientCard()
             setPadding(dp(20), dp(21), dp(20), dp(20))
             addView(label("YOUR PAYMENT SPACE", 9f, Color.rgb(219, 213, 255), true).apply { letterSpacing = .15f })
-            addView(label("Payments,\\nunder control.", 29f, white, true).apply {
+            addView(label("Payments,\nunder control.", 29f, white, true).apply {
                 setPadding(0, dp(13), 0, dp(8))
             })
             addView(label("Monitor collections, scan UPI QR codes and reconcile verified SouGo orders.", 12f, Color.rgb(224, 221, 245), false))
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
             background = rounded(deep, 20)
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(label("SMART MATCHING", 9f, coral, true).apply { letterSpacing = .15f })
-            addView(label("Exact match.\\nClear records.", 23f, white, true).apply { setPadding(0, dp(9), 0, dp(7)) })
+            addView(label("Exact match.\nClear records.", 23f, white, true).apply { setPadding(0, dp(9), 0, dp(7)) })
             addView(label("Reconciliation requires a trusted transaction record with a matching UTR, amount and SouGo order reference.", 11f, Color.rgb(218, 215, 239), false))
         })
         page.addView(sectionHeading("QUEUE", "Items to review"))
@@ -326,10 +326,10 @@ class MainActivity : Activity() {
             return
         }
         val details = buildString {
-            append("Payee: ").append(name).append("\\nUPI ID: ").append(payee)
-            if (amount.isNotBlank()) append("\\nAmount: ₹").append(amount)
-            else append("\\nAmount: Entered in your UPI app")
-            append("\\n\\nSouGo Vault will open your UPI app. Review the details and authorise payment there.")
+            append("Payee: ").append(name).append("\nUPI ID: ").append(payee)
+            if (amount.isNotBlank()) append("\nAmount: ₹").append(amount)
+            else append("\nAmount: Entered in your UPI app")
+            append("\n\nSouGo Vault will open your UPI app. Review the details and authorise payment there.")
         }
         AlertDialog.Builder(this)
             .setTitle("Review UPI payment")
