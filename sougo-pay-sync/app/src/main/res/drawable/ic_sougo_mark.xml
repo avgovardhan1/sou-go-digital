@@ -1,7 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#0D1830" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#17BEA4" android:pathData="M54,13C31.4,13 13,31.4 13,54s18.4,41 41,41 41,-18.4 41,-41S76.6,13 54,13z"/>
-    <path android:fillColor="#0D1830" android:pathData="M62,25L37,57h17l-8,26 26,-36H55z"/>
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Foreground-only SouGo Vault mark; adaptive icon supplies the purple background. -->
+    <path
+        android:fillColor="#3C3489"
+        android:strokeColor="#F0997B"
+        android:strokeWidth="2.2"
+        android:strokeLineJoin="round"
+        android:pathData="M25,34 Q25,28 31,28 H77 Q83,28 83,34 V73 Q83,79 77,79 H31 Q25,79 25,73 Z"/>
+    <path
+        android:fillColor="#F0997B"
+        android:pathData="M65,43 H82 Q88,43 88,49 V60 Q88,66 82,66 H65 Q59,66 59,60 V49 Q59,43 65,43 Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70,49 H78 V57 H70 Z"/>
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M55,35 C49,31 39,32 35,38 C31,44 36,49 45,52 C52,55 54,57 50,61 C46,65 38,63 33,60 L29,67 C37,73 50,73 57,66 C64,59 60,51 50,47 C43,44 41,43 44,40 C47,37 53,39 57,41 Z"/>
+    <path
+        android:fillColor="#F0997B"
+        android:pathData="M31,84 H77 Q81,84 81,88 Q81,92 77,92 H31 Q27,92 27,88 Q27,84 31,84 Z"/>
 </vector>
