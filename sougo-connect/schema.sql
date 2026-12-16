@@ -13,3 +13,18 @@ CREATE INDEX IF NOT EXISTS idx_memberships_user ON memberships(user_id);
 CREATE INDEX IF NOT EXISTS idx_leads_tenant_created ON leads(tenant_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_conversations_tenant_last ON conversations(tenant_id,last_message_at DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_tenant_conversation ON messages(tenant_id,conversation_id,created_at);
+
+CREATE TABLE IF NOT EXISTS contacts (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, email TEXT, phone TEXT, company TEXT, notes TEXT,
+ source_lead_id TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_contacts_tenant_name ON contacts(tenant_id,name);
+CREATE TABLE IF NOT EXISTS contact_activities (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ contact_id TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE,
+ activity_type TEXT NOT NULL DEFAULT 'note', body TEXT NOT NULL,
+ created_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_contact_activities_contact ON contact_activities(tenant_id,contact_id,created_at DESC);
