@@ -54,7 +54,7 @@ if(p.startsWith("/api/crm/")){
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.created','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
   return j({ok:true,lead:{id,name,email,phone,status}},201);
  }
- const match=p.match(/^\\/api\\/crm\\/leads\\/([0-9a-f-]+)$/i);
+ const match=p.match(/^\/api\/crm\/leads\/([0-9a-f-]+)$/i);
  if(match&&(r.method==="PATCH"||r.method==="DELETE")){
   const x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const id=match[1],existing=await e.DB.prepare("SELECT id FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!existing)return err("Lead not found",404);
