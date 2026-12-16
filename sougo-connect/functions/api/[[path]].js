@@ -17,7 +17,8 @@ export async function onRequest({ request }) {
   const init = {
     method: request.method,
     headers,
-    redirect: "manual"
+    redirect: "manual",
+    cache: "no-store"
   };
   if (isAuthForm) {
     const form = await request.formData();
@@ -31,6 +32,9 @@ export async function onRequest({ request }) {
   const responseHeaders = new Headers(upstream.headers);
   responseHeaders.delete("content-length");
   responseHeaders.delete("content-encoding");
+  responseHeaders.set("cache-control", "no-store, private, max-age=0");
+  responseHeaders.set("cdn-cache-control", "no-store");
+  responseHeaders.set("vary", "Cookie");
 
   // Re-issue the API session cookie for the Pages host, not workers.dev.
   const cookies = typeof upstream.headers.getSetCookie === "function"
