@@ -13,6 +13,49 @@ async function auth(r,e){const header=r.headers.get("authorization")||"";const t
 async function body(r){if(!(r.headers.get("content-type")||"").includes("application/json"))throw Error("JSON required");const t=await r.text();if(t.length>20000)throw Error("Request too large");return JSON.parse(t||"{}")}
 const emailOk=v=>typeof v==="string"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&v.length<255;
 export default {async fetch(r,e){try{const u=new URL(r.url),p=u.pathname;if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
+
+// Public Meta WhatsApp webhook: verification + signed event ingestion.
+if(p==="/webhooks/whatsapp"&&r.method==="GET"){
+ const mode=u.searchParams.get("hub.mode"),token=u.searchParams.get("hub.verify_token"),challenge=u.searchParams.get("hub.challenge");
+ if(mode==="subscribe"&&e.WHATSAPP_VERIFY_TOKEN&&eq(token||"",e.WHATSAPP_VERIFY_TOKEN)&&challenge)return new Response(challenge,{status:200,headers:{"content-type":"text/plain","cache-control":"no-store"}});
+ return new Response("Webhook verification failed",{status:403});
+}
+if(p==="/webhooks/whatsapp"&&r.method==="POST"){
+ if(!e.WHATSAPP_APP_SECRET)return err("Webhook app secret is not configured",503);
+ const raw=await r.text();if(raw.length>1000000)return err("Webhook payload too large",413);
+ const signature=r.headers.get("x-hub-signature-256")||"";
+ const key=await crypto.subtle.importKey("raw",enc.encode(e.WHATSAPP_APP_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const digest=new Uint8Array(await crypto.subtle.sign("HMAC",key,enc.encode(raw)));
+ const expected="sha256="+Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+ if(!eq(signature,expected))return err("Invalid webhook signature",401);
+ let payload;try{payload=JSON.parse(raw)}catch{return err("Invalid JSON payload")}
+ if(payload.object!=="whatsapp_business_account")return j({ok:true,ignored:true});
+ for(const entry of payload.entry||[]){
+  for(const change of entry.changes||[]){
+   if(change.field!=="messages")continue;
+   const value=change.value||{},phoneId=String(value.metadata?.phone_number_id||"");
+   if(!phoneId)continue;
+   const channel=await e.DB.prepare("SELECT tenant_id FROM whatsapp_channels WHERE phone_number_id=? AND status='active'").bind(phoneId).first();
+   if(!channel)continue;
+   const tid=channel.tenant_id;
+   for(const msg of value.messages||[]){
+    const waId=String(msg.from||"");if(!waId||!msg.id)continue;
+    const exists=await e.DB.prepare("SELECT id FROM messages WHERE provider_message_id=? AND tenant_id=?").bind(msg.id,tid).first();if(exists)continue;
+    const profile=(value.contacts||[]).find(c=>String(c.wa_id||"")===waId)?.profile?.name||null;
+    let conversation=await e.DB.prepare("SELECT id FROM conversations WHERE tenant_id=? AND provider='whatsapp' AND external_contact_id=? LIMIT 1").bind(tid,waId).first();
+    if(!conversation){const cid=crypto.randomUUID();await e.DB.prepare("INSERT INTO conversations(id,tenant_id,provider,external_contact_id,contact_name,status,last_message_at) VALUES(?,?,'whatsapp',?,?,'open',CURRENT_TIMESTAMP)").bind(cid,tid,waId,profile).run();conversation={id:cid}}
+    const bodyText=msg.text?.body||msg.button?.text||msg.interactive?.button_reply?.title||msg.interactive?.list_reply?.title||("["+String(msg.type||"message")+"]");
+    await e.DB.prepare("INSERT INTO messages(id,tenant_id,conversation_id,direction,body,provider_message_id,delivery_status) VALUES(?,?,?,'inbound',?,?,'received')").bind(crypto.randomUUID(),tid,conversation.id,String(bodyText).slice(0,4000),String(msg.id)).run();
+    await e.DB.prepare("UPDATE conversations SET contact_name=COALESCE(?,contact_name),last_message_at=CURRENT_TIMESTAMP,status='open' WHERE id=? AND tenant_id=?").bind(profile,conversation.id,tid).run();
+   }
+   for(const status of value.statuses||[]){
+    if(status.id)await e.DB.prepare("UPDATE messages SET delivery_status=? WHERE provider_message_id=?").bind(String(status.status||"unknown"),String(status.id)).run();
+   }
+  }
+ }
+ return j({ok:true});
+}
+
 if(p==="/api/health")return j({ok:true,service:"SouGo Connect API"});
 if(p==="/api/auth/bootstrap"&&r.method==="POST"){if(!e.BOOTSTRAP_SECRET||!e.SESSION_SECRET)return err("Server secrets not configured",503);const x=await body(r);if(!eq(String(x.bootstrapSecret||""),e.BOOTSTRAP_SECRET))return err("Invalid bootstrap secret",403);if(!emailOk(x.email)||typeof x.password!=="string"||x.password.length<14||typeof x.name!=="string"||x.name.trim().length<2)return err("Use valid details and a password of at least 14 characters");if(await e.DB.prepare("SELECT id FROM users WHERE role='super_admin' LIMIT 1").first())return err("Bootstrap already completed",409);const id=crypto.randomUUID();await e.DB.prepare("INSERT INTO users(id,email,name,password_hash,role,status) VALUES(?,?,?,?, 'super_admin','active')").bind(id,x.email.toLowerCase().trim(),x.name.trim(),await hash(x.password)).run();return j({ok:true,token:await session({id,role:"super_admin"},e)},201)}
 if(p==="/api/auth/login"&&r.method==="POST"){const x=await body(r);if(!emailOk(x.email)||typeof x.password!=="string")return err("Invalid email or password",401);const u=await e.DB.prepare("SELECT id,email,name,password_hash,role,status FROM users WHERE email=?").bind(x.email.toLowerCase().trim()).first();if(!u||u.status!=="active"||!await verify(x.password,u.password_hash))return err("Invalid email or password",401);return j({ok:true,token:await session(u,e)})}
