@@ -10,12 +10,20 @@ export async function onRequest({ request }) {
   headers.delete("host");
   headers.delete("content-length");
 
+  const isAuthForm = request.method === "POST"
+    && ["/api/auth/login", "/api/auth/bootstrap"].includes(incoming.pathname)
+    && (request.headers.get("content-type") || "").includes("application/x-www-form-urlencoded");
+
   const init = {
     method: request.method,
     headers,
     redirect: "manual"
   };
-  if (request.method !== "GET" && request.method !== "HEAD") {
+  if (isAuthForm) {
+    const form = await request.formData();
+    init.body = JSON.stringify(Object.fromEntries(form.entries()));
+    headers.set("content-type", "application/json");
+  } else if (request.method !== "GET" && request.method !== "HEAD") {
     init.body = request.body;
   }
 
@@ -33,6 +41,11 @@ export async function onRequest({ request }) {
     for (const value of cookies) {
       responseHeaders.append("set-cookie", value.replace(/;\\s*Domain=[^;]+/i, ""));
     }
+  }
+
+  if (isAuthForm && upstream.ok) {
+    responseHeaders.set("location", "/");
+    return new Response(null, { status: 303, headers: responseHeaders });
   }
 
   return new Response(upstream.body, {
