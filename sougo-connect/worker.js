@@ -33,7 +33,7 @@ if(p.startsWith("/api/crm/")){
   const tid=await resolveTenant(url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const status=url.searchParams.get("status")||"all",q=(url.searchParams.get("q")||"").trim().slice(0,100);
   const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||50)));
-  const rows=await e.DB.prepare("SELECT id,name,email,phone,source,service_key,status,assigned_user_id,notes,created_at,updated_at FROM leads WHERE tenant_id=? AND (?='all' OR status=?) AND (?='' OR name LIKE '%'||?||'%' OR email LIKE '%'||?||'%' OR phone LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT ?").bind(tid,status,status,q,q,q,q,limit).all();
+  const rows=await e.DB.prepare("SELECT id,name,email,phone,source,service_key,status,assigned_user_id,notes,follow_up_at,created_at,updated_at FROM leads WHERE tenant_id=? AND (?='all' OR status=?) AND (?='' OR name LIKE '%'||?||'%' OR email LIKE '%'||?||'%' OR phone LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT ?").bind(tid,status,status,q,q,q,q,limit).all();
   return j({leads:rows.results||[]});
  }
  if(p==="/api/crm/summary"&&r.method==="GET"){
@@ -50,7 +50,7 @@ if(p.startsWith("/api/crm/")){
   if(phone&&phone.length>40)return err("Phone number is too long");
   if(!["new","contacted","qualified","converted","lost"].includes(status))return err("Invalid lead status");
   const id=crypto.randomUUID();
-  await e.DB.prepare("INSERT INTO leads(id,tenant_id,name,email,phone,source,service_key,status,notes) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,tid,name,email,phone,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null).run();
+  await e.DB.prepare("INSERT INTO leads(id,tenant_id,name,email,phone,source,service_key,status,notes,follow_up_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,tid,name,email,phone,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null).run();
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.created','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
   return j({ok:true,lead:{id,name,email,phone,status}},201);
  }
@@ -62,7 +62,7 @@ if(p.startsWith("/api/crm/")){
   const allowed=["new","contacted","qualified","converted","lost"];const status=x.status;if(!allowed.includes(status))return err("Choose a valid lead status");
   const name=String(x.name||"").trim();if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
   const email=x.email?String(x.email).trim().toLowerCase():null;if(email&&!emailOk(email))return err("Enter a valid email address");
-  await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,id,tid).run();
+  await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,follow_up_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null,id,tid).run();
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.updated','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
   return j({ok:true});
  }
