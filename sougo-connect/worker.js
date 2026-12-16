@@ -88,7 +88,7 @@ if(p.startsWith("/api/tasks")){
   const clauses=["t.tenant_id=?"],args=[tid];
   if(status!=="all"){clauses.push("t.status=?");args.push(status)}
   if(mine&&u.role!=="super_admin"){clauses.push("t.assigned_user_id=?");args.push(u.id)}
-  const q=await e.DB.prepare("SELECT t.id,t.title,t.description,t.status,t.priority,t.due_at,t.assigned_user_id,t.related_lead_id,t.created_at,t.updated_at,u.name AS assigned_name,l.name AS lead_name FROM tasks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN leads l ON l.id=t.related_lead_id WHERE "+clauses.join(" AND ")+" ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, t.due_at IS NULL, t.due_at ASC LIMIT 200").bind(...args).all();
+  const q=await e.DB.prepare("SELECT t.id,t.tenant_id,t.title,t.description,t.status,t.priority,t.due_at,t.assigned_user_id,t.related_lead_id,t.created_by,t.created_at,t.updated_at,u.name AS assigned_name,creator.name AS created_by_name,l.name AS lead_name FROM tasks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN users creator ON creator.id=t.created_by LEFT JOIN leads l ON l.id=t.related_lead_id WHERE "+clauses.join(" AND ")+" ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, t.due_at IS NULL, t.due_at ASC LIMIT 200").bind(...args).all();
   return j({tasks:q.results||[]});
  }
  if(p==="/api/tasks"&&r.method==="POST"){
