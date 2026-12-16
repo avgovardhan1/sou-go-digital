@@ -75,7 +75,7 @@ if(p.startsWith("/api/team/")){
 
 if(p.startsWith("/api/tasks")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
- const url=new URL(r.url),x=r.method==="GET"?{}:await body(r);
+ const url=new URL(r.url),x=(r.method==="GET"||r.method==="DELETE")?{}:await body(r);
  const tid=u.role==="super_admin"?String(x.tenantId||url.searchParams.get("tenantId")||""):u.tenantId;
  if(!tid)return err("Select a workspace",400);
  if(u.role!=="super_admin"&&tid!==u.tenantId)return err("Workspace access denied",403);
@@ -109,6 +109,7 @@ if(p.startsWith("/api/tasks")){
  const mt=p.match(/^\/api\/tasks\/([0-9a-f-]+)$/i);
  if(mt&&r.method==="PATCH"){
   const found=await e.DB.prepare("SELECT id,assigned_user_id FROM tasks WHERE id=? AND tenant_id=?").bind(mt[1],tid).first();if(!found)return err("Task not found",404);
+  if(x.status!==undefined&&Object.keys(x).every(k=>["tenantId","status"].includes(k))){if(!["open","in_progress","completed","cancelled"].includes(x.status))return err("Invalid task status");if(!canWrite&&found.assigned_user_id!==u.id)return err("You can only update tasks assigned to you",403);await e.DB.prepare("UPDATE tasks SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(x.status,mt[1],tid).run();return j({ok:true});}
   if(!canWrite){
    if(found.assigned_user_id!==u.id||Object.keys(x).some(k=>k!=="status")||!["open","in_progress","completed"].includes(x.status))return err("You can only update the status of tasks assigned to you",403);
    await e.DB.prepare("UPDATE tasks SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(x.status,mt[1],tid).run();
