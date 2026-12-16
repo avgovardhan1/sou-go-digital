@@ -25,6 +25,54 @@ if(p==="/api/admin/tenants"&&r.method==="GET"){const q=await e.DB.prepare("SELEC
 if(p==="/api/admin/tenants"&&r.method==="POST"){const x=await body(r),name=String(x.name||"").trim(),slug=String(x.slug||"").toLowerCase().trim();if(name.length<2||name.length>100||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return err("Valid business name and slug required");const id=crypto.randomUUID();try{await e.DB.batch([e.DB.prepare("INSERT INTO tenants(id,name,slug,status,brand_mode) VALUES(?,?,?,'active',?)").bind(id,name,slug,x.brandMode==="white_label"?"white_label":"sougo"),...["crm","whatsapp","automation","team","analytics","billing","integrations"].map(k=>e.DB.prepare("INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES(?,?,?)").bind(id,k,k==="crm"||k==="team"?1:0))]);}catch{return err("Workspace could not be created; slug may already exist",409)}return j({ok:true,tenant:{id,name,slug,status:"active"}},201)}
 const m=p.match(/^\/api\/admin\/tenants\/([0-9a-f-]+)\/status$/i);if(m&&r.method==="PATCH"){const x=await body(r);if(!["active","suspended"].includes(x.status))return err("Invalid status");const q=await e.DB.prepare("UPDATE tenants SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.status,m[1]).run();return q.meta.changes?j({ok:true}):err("Tenant not found",404)}}
 
+
+if(p.startsWith("/api/team/")){
+ const u=await auth(r,e);if(!u)return err("Authentication required",401);
+ if(u.role!=="super_admin")return err("Super Admin access required",403);
+ const url=new URL(r.url),tid=String(url.searchParams.get("tenantId")||"");
+ if(!tid)return err("Select a workspace",400);
+ const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
+ const enabled=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='team'").bind(tid).first();
+ if(enabled?.enabled!==1)return err("Team module is disabled for this workspace",403);
+ if(p==="/api/team/members"&&r.method==="GET"){
+  const q=await e.DB.prepare("SELECT m.id AS membership_id,u.id AS user_id,u.name,u.email,u.status AS account_status,m.role AS team_role,m.status AS membership_status,m.created_at FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? ORDER BY m.created_at DESC").bind(tid).all();
+  return j({members:q.results||[]});
+ }
+ if(p==="/api/team/members"&&r.method==="POST"){
+  const x=await body(r),name=String(x.name||"").trim(),email=String(x.email||"").trim().toLowerCase(),password=String(x.password||""),role=String(x.role||"agent");
+  if(name.length<2||name.length>120||!emailOk(email))return err("Enter a valid name and email");
+  if(password.length<14||password.length>200)return err("Password must be at least 14 characters");
+  if(!["tenant_admin","manager","agent"].includes(role))return err("Choose a valid team role");
+  const existing=await e.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first();if(existing)return err("An account with this email already exists",409);
+  const uid=crypto.randomUUID(),mid=crypto.randomUUID();
+  try{await e.DB.batch([
+   e.DB.prepare("INSERT INTO users(id,email,name,password_hash,role,status) VALUES(?,?,?,?, 'agent','active')").bind(uid,email,name,await hash(password)),
+   e.DB.prepare("INSERT INTO memberships(id,tenant_id,user_id,role,status) VALUES(?,?,?,?,'active')").bind(mid,tid,uid,role),
+   e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'team.member.created','user',?)").bind(crypto.randomUUID(),u.id,tid,uid)
+  ])}catch{return err("Could not add team member. Check whether the email is already in use.",409)}
+  return j({ok:true,member:{membership_id:mid,user_id:uid,name,email,team_role:role,membership_status:"active",account_status:"active"}},201);
+ }
+ const mm=p.match(/^\/api\/team\/members\/([0-9a-f-]+)$/i);
+ if(mm&&r.method==="PATCH"){
+  const x=await body(r),role=String(x.role||""),status=String(x.status||"");
+  const found=await e.DB.prepare("SELECT m.id,m.user_id FROM memberships m WHERE m.id=? AND m.tenant_id=?").bind(mm[1],tid).first();if(!found)return err("Team member not found",404);
+  if(role&&!["tenant_admin","manager","agent"].includes(role))return err("Invalid team role");
+  if(status&&!["active","suspended"].includes(status))return err("Invalid member status");
+  if(role)await e.DB.prepare("UPDATE memberships SET role=? WHERE id=? AND tenant_id=?").bind(role,mm[1],tid).run();
+  if(status){await e.DB.prepare("UPDATE memberships SET status=? WHERE id=? AND tenant_id=?").bind(status,mm[1],tid).run();const other=await e.DB.prepare("SELECT COUNT(*) n FROM memberships WHERE user_id=? AND status='active'").bind(found.user_id).first();if(other.n===0)await e.DB.prepare("UPDATE users SET status=? WHERE id=? AND role!='super_admin'").bind(status,found.user_id).run();else await e.DB.prepare("UPDATE users SET status='active' WHERE id=? AND role!='super_admin'").bind(found.user_id).run()}
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'team.member.updated','user',?)").bind(crypto.randomUUID(),u.id,tid,found.user_id).run();
+  return j({ok:true});
+ }
+ if(mm&&r.method==="DELETE"){
+  const found=await e.DB.prepare("SELECT user_id FROM memberships WHERE id=? AND tenant_id=?").bind(mm[1],tid).first();if(!found)return err("Team member not found",404);
+  await e.DB.prepare("DELETE FROM memberships WHERE id=? AND tenant_id=?").bind(mm[1],tid).run();
+  const remaining=await e.DB.prepare("SELECT COUNT(*) n FROM memberships WHERE user_id=? AND status='active'").bind(found.user_id).first();
+  if(remaining.n===0)await e.DB.prepare("UPDATE users SET status='suspended' WHERE id=? AND role!='super_admin'").bind(found.user_id).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'team.member.removed','user',?)").bind(crypto.randomUUID(),u.id,tid,found.user_id).run();return j({ok:true});
+ }
+ return err("Not found",404);
+}
+
 if(p.startsWith("/api/crm/")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
  const resolveTenant=async supplied=>{let tid=u.role==="super_admin"?String(supplied||""):u.tenantId;if(!tid)return null;const t=await e.DB.prepare("SELECT id,status FROM tenants WHERE id=?").bind(tid).first();if(!t||t.status!=="active")return null;if(u.role!=="super_admin"&&tid!==u.tenantId)return null;const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();return mod?.enabled===1?tid:null};
