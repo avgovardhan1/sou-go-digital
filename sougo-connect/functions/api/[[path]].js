@@ -1,0 +1,43 @@
+const UPSTREAM = "https://sougo-connect-api.avgovardhanreddy2002.workers.dev";
+
+export async function onRequest({ request }) {
+  const incoming = new URL(request.url);
+  const target = new URL(UPSTREAM);
+  target.pathname = incoming.pathname;
+  target.search = incoming.search;
+
+  const headers = new Headers(request.headers);
+  headers.delete("host");
+  headers.delete("content-length");
+
+  const init = {
+    method: request.method,
+    headers,
+    redirect: "manual"
+  };
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    init.body = request.body;
+  }
+
+  const upstream = await fetch(new Request(target, init));
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.delete("content-length");
+  responseHeaders.delete("content-encoding");
+
+  // Re-issue the API session cookie for the Pages host, not workers.dev.
+  const cookies = typeof upstream.headers.getSetCookie === "function"
+    ? upstream.headers.getSetCookie()
+    : (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")] : []);
+  if (cookies.length) {
+    responseHeaders.delete("set-cookie");
+    for (const value of cookies) {
+      responseHeaders.append("set-cookie", value.replace(/;\\s*Domain=[^;]+/i, ""));
+    }
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders
+  });
+}
