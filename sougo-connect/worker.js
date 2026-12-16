@@ -73,6 +73,64 @@ if(p.startsWith("/api/team/")){
  return err("Not found",404);
 }
 
+
+if(p.startsWith("/api/tasks")){
+ const u=await auth(r,e);if(!u)return err("Authentication required",401);
+ const url=new URL(r.url),x=r.method==="GET"?{}:await body(r);
+ const tid=u.role==="super_admin"?String(x.tenantId||url.searchParams.get("tenantId")||""):u.tenantId;
+ if(!tid)return err("Select a workspace",400);
+ if(u.role!=="super_admin"&&tid!==u.tenantId)return err("Workspace access denied",403);
+ const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
+ const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();if(mod?.enabled!==1)return err("CRM module is disabled",403);
+ const canWrite=u.role==="super_admin"||u.tenantRole==="tenant_admin"||u.tenantRole==="manager";
+ if(p==="/api/tasks"&&r.method==="GET"){
+  const status=url.searchParams.get("status")||"all",mine=url.searchParams.get("mine")==="1";
+  const clauses=["t.tenant_id=?"],args=[tid];
+  if(status!=="all"){clauses.push("t.status=?");args.push(status)}
+  if(mine&&u.role!=="super_admin"){clauses.push("t.assigned_user_id=?");args.push(u.id)}
+  const q=await e.DB.prepare("SELECT t.id,t.title,t.description,t.status,t.priority,t.due_at,t.assigned_user_id,t.related_lead_id,t.created_at,t.updated_at,u.name AS assigned_name,l.name AS lead_name FROM tasks t LEFT JOIN users u ON u.id=t.assigned_user_id LEFT JOIN leads l ON l.id=t.related_lead_id WHERE "+clauses.join(" AND ")+" ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, t.due_at IS NULL, t.due_at ASC LIMIT 200").bind(...args).all();
+  return j({tasks:q.results||[]});
+ }
+ if(p==="/api/tasks"&&r.method==="POST"){
+  if(!canWrite)return err("Only Managers and Workspace Admins can create tasks",403);
+  const title=String(x.title||"").trim(),description=String(x.description||"").trim(),priority=String(x.priority||"normal"),status="open",due=x.dueAt?new Date(x.dueAt):null;
+  if(title.length<2||title.length>180)return err("Task title must be 2–180 characters");
+  if(!["low","normal","high","urgent"].includes(priority))return err("Invalid priority");
+  if(due&&Number.isNaN(due.getTime()))return err("Enter a valid due date");
+  const assigned=x.assignedUserId?String(x.assignedUserId):null;
+  if(assigned){const m=await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tid,assigned).first();if(!m)return err("Assigned team member is not active in this workspace")}
+  const lead=x.relatedLeadId?String(x.relatedLeadId):null;
+  if(lead){const l=await e.DB.prepare("SELECT id FROM leads WHERE id=? AND tenant_id=?").bind(lead,tid).first();if(!l)return err("Related lead not found")}
+  const id=crypto.randomUUID();
+  await e.DB.prepare("INSERT INTO tasks(id,tenant_id,title,description,status,priority,due_at,assigned_user_id,related_lead_id,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,tid,title,description||null,status,priority,due?due.toISOString():null,assigned,lead,u.id).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'task.created','task',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  return j({ok:true,id},201);
+ }
+ const mt=p.match(/^\/api\/tasks\/([0-9a-f-]+)$/i);
+ if(mt&&r.method==="PATCH"){
+  const found=await e.DB.prepare("SELECT id,assigned_user_id FROM tasks WHERE id=? AND tenant_id=?").bind(mt[1],tid).first();if(!found)return err("Task not found",404);
+  if(!canWrite){
+   if(found.assigned_user_id!==u.id||Object.keys(x).some(k=>k!=="status")||!["open","in_progress","completed"].includes(x.status))return err("You can only update the status of tasks assigned to you",403);
+   await e.DB.prepare("UPDATE tasks SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(x.status,mt[1],tid).run();
+  }else{
+   const title=x.title===undefined?undefined:String(x.title).trim(),status=x.status===undefined?undefined:String(x.status),priority=x.priority===undefined?undefined:String(x.priority),due=x.dueAt===undefined?undefined:(x.dueAt?new Date(x.dueAt):null),assigned=x.assignedUserId===undefined?undefined:(x.assignedUserId?String(x.assignedUserId):null);
+   if(title!==undefined&&(title.length<2||title.length>180))return err("Task title must be 2–180 characters");
+   if(status!==undefined&&!["open","in_progress","completed","cancelled"].includes(status))return err("Invalid task status");
+   if(priority!==undefined&&!["low","normal","high","urgent"].includes(priority))return err("Invalid priority");
+   if(due instanceof Date&&Number.isNaN(due.getTime()))return err("Enter a valid due date");
+   if(assigned){const m=await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tid,assigned).first();if(!m)return err("Assigned team member is not active in this workspace")}
+   const lead=x.relatedLeadId?String(x.relatedLeadId):null;if(lead&&!await e.DB.prepare("SELECT id FROM leads WHERE id=? AND tenant_id=?").bind(lead,tid).first())return err("Related lead not found");
+   await e.DB.prepare("UPDATE tasks SET title=COALESCE(?,title),description=COALESCE(?,description),status=COALESCE(?,status),priority=COALESCE(?,priority),due_at=CASE WHEN ?=1 THEN ? ELSE due_at END,assigned_user_id=CASE WHEN ?=1 THEN ? ELSE assigned_user_id END,related_lead_id=CASE WHEN ?=1 THEN ? ELSE related_lead_id END,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(title??null,x.description===undefined?null:String(x.description).slice(0,3000)||null,status??null,priority??null,x.dueAt===undefined?0:1,due?due.toISOString():null,x.assignedUserId===undefined?0:1,assigned,x.relatedLeadId===undefined?0:1,lead,mt[1],tid).run();
+  }
+  return j({ok:true});
+ }
+ if(mt&&r.method==="DELETE"){
+  if(u.role!=="super_admin"&&u.tenantRole!=="tenant_admin")return err("Workspace Admin access required to delete tasks",403);
+  await e.DB.prepare("DELETE FROM tasks WHERE id=? AND tenant_id=?").bind(mt[1],tid).run();return j({ok:true});
+ }
+ return err("Not found",404);
+}
+
 if(p.startsWith("/api/crm/")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
  const resolveTenant=async supplied=>{let tid=u.role==="super_admin"?String(supplied||""):u.tenantId;if(!tid)return null;const t=await e.DB.prepare("SELECT id,status FROM tenants WHERE id=?").bind(tid).first();if(!t||t.status!=="active")return null;if(u.role!=="super_admin"&&tid!==u.tenantId)return null;const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();return mod?.enabled===1?tid:null};
