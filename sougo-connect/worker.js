@@ -24,5 +24,49 @@ if(p==="/api/admin/overview"){const [a,b,c]=await Promise.all([e.DB.prepare("SEL
 if(p==="/api/admin/tenants"&&r.method==="GET"){const q=await e.DB.prepare("SELECT t.id,t.name,t.slug,t.status,t.brand_mode,t.created_at,COUNT(DISTINCT m.user_id) members FROM tenants t LEFT JOIN memberships m ON m.tenant_id=t.id GROUP BY t.id ORDER BY t.created_at DESC LIMIT 100").all();return j({tenants:q.results||[]})}
 if(p==="/api/admin/tenants"&&r.method==="POST"){const x=await body(r),name=String(x.name||"").trim(),slug=String(x.slug||"").toLowerCase().trim();if(name.length<2||name.length>100||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return err("Valid business name and slug required");const id=crypto.randomUUID();try{await e.DB.batch([e.DB.prepare("INSERT INTO tenants(id,name,slug,status,brand_mode) VALUES(?,?,?,'active',?)").bind(id,name,slug,x.brandMode==="white_label"?"white_label":"sougo"),...["crm","whatsapp","automation","team","analytics","billing","integrations"].map(k=>e.DB.prepare("INSERT INTO tenant_modules(tenant_id,module_key,enabled) VALUES(?,?,?)").bind(id,k,k==="crm"||k==="team"?1:0))]);}catch{return err("Workspace could not be created; slug may already exist",409)}return j({ok:true,tenant:{id,name,slug,status:"active"}},201)}
 const m=p.match(/^\/api\/admin\/tenants\/([0-9a-f-]+)\/status$/i);if(m&&r.method==="PATCH"){const x=await body(r);if(!["active","suspended"].includes(x.status))return err("Invalid status");const q=await e.DB.prepare("UPDATE tenants SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.status,m[1]).run();return q.meta.changes?j({ok:true}):err("Tenant not found",404)}}
+
+if(p.startsWith("/api/crm/")){
+ const u=await auth(r,e);if(!u)return err("Authentication required",401);
+ const resolveTenant=async supplied=>{let tid=u.role==="super_admin"?String(supplied||""):u.tenantId;if(!tid)return null;const t=await e.DB.prepare("SELECT id,status FROM tenants WHERE id=?").bind(tid).first();if(!t||t.status!=="active")return null;if(u.role!=="super_admin"&&tid!==u.tenantId)return null;const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();return mod?.enabled===1?tid:null};
+ const url=new URL(r.url);
+ if(p==="/api/crm/leads"&&r.method==="GET"){
+  const tid=await resolveTenant(url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const status=url.searchParams.get("status")||"all",q=(url.searchParams.get("q")||"").trim().slice(0,100);
+  const limit=Math.min(100,Math.max(1,Number(url.searchParams.get("limit")||50)));
+  const rows=await e.DB.prepare("SELECT id,name,email,phone,source,service_key,status,assigned_user_id,notes,created_at,updated_at FROM leads WHERE tenant_id=? AND (?='all' OR status=?) AND (?='' OR name LIKE '%'||?||'%' OR email LIKE '%'||?||'%' OR phone LIKE '%'||?||'%') ORDER BY created_at DESC LIMIT ?").bind(tid,status,status,q,q,q,q,limit).all();
+  return j({leads:rows.results||[]});
+ }
+ if(p==="/api/crm/summary"&&r.method==="GET"){
+  const tid=await resolveTenant(url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const rows=await e.DB.prepare("SELECT status,COUNT(*) AS total FROM leads WHERE tenant_id=? GROUP BY status").bind(tid).all();
+  const counts={new:0,contacted:0,qualified:0,converted:0,lost:0};for(const x of rows.results||[])if(Object.hasOwn(counts,x.status))counts[x.status]=x.total;
+  return j({counts,total:Object.values(counts).reduce((a,b)=>a+b,0)});
+ }
+ if(p==="/api/crm/leads"&&r.method==="POST"){
+  const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const name=String(x.name||"").trim(),email=x.email?String(x.email).trim().toLowerCase():null,phone=x.phone?String(x.phone).trim():null,status=x.status||"new";
+  if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
+  if(email&&!emailOk(email))return err("Enter a valid email address");
+  if(phone&&phone.length>40)return err("Phone number is too long");
+  if(!["new","contacted","qualified","converted","lost"].includes(status))return err("Invalid lead status");
+  const id=crypto.randomUUID();
+  await e.DB.prepare("INSERT INTO leads(id,tenant_id,name,email,phone,source,service_key,status,notes) VALUES(?,?,?,?,?,?,?,?,?)").bind(id,tid,name,email,phone,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.created','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  return j({ok:true,lead:{id,name,email,phone,status}},201);
+ }
+ const match=p.match(/^\\/api\\/crm\\/leads\\/([0-9a-f-]+)$/i);
+ if(match&&(r.method==="PATCH"||r.method==="DELETE")){
+  const x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const id=match[1],existing=await e.DB.prepare("SELECT id FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!existing)return err("Lead not found",404);
+  if(r.method==="DELETE"){await e.DB.prepare("DELETE FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).run();await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.deleted','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true})}
+  const allowed=["new","contacted","qualified","converted","lost"];const status=x.status;if(!allowed.includes(status))return err("Choose a valid lead status");
+  const name=String(x.name||"").trim();if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
+  const email=x.email?String(x.email).trim().toLowerCase():null;if(email&&!emailOk(email))return err("Enter a valid email address");
+  await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,id,tid).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.updated','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  return j({ok:true});
+ }
+ return err("Not found",404);
+}
 if(p==="/api/tenant/modules"){const u=await auth(r,e);if(!u)return err("Authentication required",401);if(!u.tenantId)return err("Tenant membership missing",403);const q=await e.DB.prepare("SELECT module_key,enabled FROM tenant_modules WHERE tenant_id=?").bind(u.tenantId).all();return j({modules:q.results||[]})}
 return err("Not found",404)}catch(ex){console.error("API error details",JSON.stringify({name:ex?.name||"Error",message:ex?.message||String(ex),stack:ex?.stack||null}));return err("Internal server error",500)}}};
