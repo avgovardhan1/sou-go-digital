@@ -171,5 +171,6 @@ if(p.startsWith("/api/crm/")){
  }
  return err("Not found",404);
 }
+if(p==="/api/workspace/me"){const u=await auth(r,e);if(!u)return err("Authentication required",401);if(u.role==="super_admin")return err("Super Admin uses the platform control center",403);if(!u.tenantId||!u.tenantRole)return err("Active workspace membership required",403);const t=await e.DB.prepare("SELECT id,name,slug,brand_mode,logo_url,primary_color FROM tenants WHERE id=? AND status='active'").bind(u.tenantId).first();if(!t)return err("Workspace unavailable",403);const mods=await e.DB.prepare("SELECT module_key,enabled FROM tenant_modules WHERE tenant_id=?").bind(t.id).all();return j({user:{id:u.id,name:u.name,email:u.email,role:u.tenantRole},tenant:t,modules:mods.results||[]})}
 if(p==="/api/tenant/modules"){const u=await auth(r,e);if(!u)return err("Authentication required",401);if(!u.tenantId)return err("Tenant membership missing",403);const q=await e.DB.prepare("SELECT module_key,enabled FROM tenant_modules WHERE tenant_id=?").bind(u.tenantId).all();return j({modules:q.results||[]})}
 return err("Not found",404)}catch(ex){console.error("API error details",JSON.stringify({name:ex?.name||"Error",message:ex?.message||String(ex),stack:ex?.stack||null}));return err("Internal server error",500)}}};
