@@ -10,7 +10,7 @@ async function verify(p,s){const [kind,n,salt,expected]=(s||"").split("$");if(ki
 const getCookie=(r)=>{for(const p of (r.headers.get("cookie")||"").split(";")){const [k,...v]=p.trim().split("=");if(k===COOKIE)return v.join("=")}return null};
 const cookie=(v,age=TTL)=>COOKIE+"="+v+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age="+age;
 async function session(user,e){const p=b64(enc.encode(JSON.stringify({sub:user.id,role:user.role,exp:Math.floor(Date.now()/1000)+TTL,nonce:crypto.randomUUID()})));return p+"."+await mac(p,e.SESSION_SECRET)}
-async function auth(r,e){const t=getCookie(r);if(!t||!e.SESSION_SECRET)return null;const [p,s]=t.split(".");if(!p||!s||!eq(await mac(p,e.SESSION_SECRET),s))return null;try{const x=JSON.parse(new TextDecoder().decode(un64(p)));if(x.exp<Math.floor(Date.now()/1000))return null;const u=await e.DB.prepare("SELECT id,email,name,role,status FROM users WHERE id=?").bind(x.sub).first();if(!u||u.status!=="active"||u.role!==x.role)return null;const m=await e.DB.prepare("SELECT tenant_id,role FROM memberships WHERE user_id=? AND status='active' LIMIT 1").bind(u.id).first();return {...u,tenantId:m?.tenant_id||null}}catch{return null}}
+async function auth(r,e){const t=getCookie(r);if(!t||!e.SESSION_SECRET)return null;const [p,s]=t.split(".");if(!p||!s||!eq(await mac(p,e.SESSION_SECRET),s))return null;try{const x=JSON.parse(new TextDecoder().decode(un64(p)));if(x.exp<Math.floor(Date.now()/1000))return null;const u=await e.DB.prepare("SELECT id,email,name,role,status FROM users WHERE id=?").bind(x.sub).first();if(!u||u.status!=="active"||u.role!==x.role)return null;const m=await e.DB.prepare("SELECT tenant_id,role FROM memberships WHERE user_id=? AND status='active' ORDER BY created_at ASC LIMIT 1").bind(u.id).first();return {...u,tenantId:m?.tenant_id||null,tenantRole:m?.role||null}}catch{return null}}
 async function body(r){if(!(r.headers.get("content-type")||"").includes("application/json"))throw Error("JSON required");const t=await r.text();if(t.length>20000)throw Error("Request too large");return JSON.parse(t||"{}")}
 const emailOk=v=>typeof v==="string"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&v.length<255;
 export default {async fetch(r,e){try{const u=new URL(r.url),p=u.pathname;if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
@@ -77,6 +77,8 @@ if(p.startsWith("/api/crm/")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
  const resolveTenant=async supplied=>{let tid=u.role==="super_admin"?String(supplied||""):u.tenantId;if(!tid)return null;const t=await e.DB.prepare("SELECT id,status FROM tenants WHERE id=?").bind(tid).first();if(!t||t.status!=="active")return null;if(u.role!=="super_admin"&&tid!==u.tenantId)return null;const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();return mod?.enabled===1?tid:null};
  const url=new URL(r.url);
+ const canWrite=u.role==="super_admin"||u.tenantRole==="tenant_admin"||u.tenantRole==="manager";
+ const canDelete=u.role==="super_admin"||u.tenantRole==="tenant_admin";
  if(p==="/api/crm/leads"&&r.method==="GET"){
   const tid=await resolveTenant(url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const status=url.searchParams.get("status")||"all",q=(url.searchParams.get("q")||"").trim().slice(0,100);
@@ -91,6 +93,7 @@ if(p.startsWith("/api/crm/")){
   return j({counts,total:Object.values(counts).reduce((a,b)=>a+b,0)});
  }
  if(p==="/api/crm/leads"&&r.method==="POST"){
+  if(!canWrite)return err("Your workspace role is read-only for CRM changes",403);
   const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
   const name=String(x.name||"").trim(),email=x.email?String(x.email).trim().toLowerCase():null,phone=x.phone?String(x.phone).trim():null,status=x.status||"new";
   if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
@@ -110,6 +113,7 @@ if(p.startsWith("/api/crm/")){
   return j({contacts:rows.results||[]});
  }
  if(p==="/api/crm/contacts"&&r.method==="POST"){
+  if(!canWrite)return err("Your workspace role is read-only for CRM changes",403);
   const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
   const name=String(x.name||"").trim(),email=x.email?String(x.email).trim().toLowerCase():null,phone=String(x.phone||"").trim()||null;
   if(name.length<2||name.length>120)return err("Contact name must be 2–120 characters");
@@ -122,6 +126,8 @@ if(p.startsWith("/api/crm/")){
  }
  const contactMatch=p.match(new RegExp("^/api/crm/contacts/([0-9a-f-]+)$","i"));
  if(contactMatch&&(r.method==="PATCH"||r.method==="DELETE")){
+  if(r.method==="DELETE"&&!canDelete)return err("Only Workspace Admins can delete CRM records",403);
+  if(r.method==="PATCH"&&!canWrite)return err("Your workspace role is read-only for CRM changes",403);
   const id=contactMatch[1],x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const found=await e.DB.prepare("SELECT id FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!found)return err("Contact not found",404);
   if(r.method==="DELETE"){await e.DB.prepare("DELETE FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).run();await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.contact.deleted','contact',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true})}
@@ -134,10 +140,13 @@ if(p.startsWith("/api/crm/")){
   const id=activityMatch[1],x=r.method==="POST"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const found=await e.DB.prepare("SELECT id FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!found)return err("Contact not found",404);
   if(r.method==="GET"){const rows=await e.DB.prepare("SELECT id,activity_type,body,created_at,created_by FROM contact_activities WHERE tenant_id=? AND contact_id=? ORDER BY created_at DESC LIMIT 100").bind(tid,id).all();return j({activities:rows.results||[]})}
-  if(r.method==="POST"){const bodyText=String(x.body||"").trim(),type=String(x.type||"note");if(!bodyText||bodyText.length>3000)return err("Activity must be 1–3000 characters");if(!["note","call","email","meeting","whatsapp"].includes(type))return err("Invalid activity type");const aid=crypto.randomUUID();await e.DB.prepare("INSERT INTO contact_activities(id,tenant_id,contact_id,activity_type,body,created_by) VALUES(?,?,?,?,?,?)").bind(aid,tid,id,type,bodyText,u.id).run();return j({ok:true,id:aid},201)}
+  if(r.method==="POST"){
+   if(!canWrite)return err("Your workspace role is read-only for CRM changes",403);
+   const bodyText=String(x.body||"").trim(),type=String(x.type||"note");if(!bodyText||bodyText.length>3000)return err("Activity must be 1–3000 characters");if(!["note","call","email","meeting","whatsapp"].includes(type))return err("Invalid activity type");const aid=crypto.randomUUID();await e.DB.prepare("INSERT INTO contact_activities(id,tenant_id,contact_id,activity_type,body,created_by) VALUES(?,?,?,?,?,?)").bind(aid,tid,id,type,bodyText,u.id).run();return j({ok:true,id:aid},201)}
  }
  const convertMatch=p.match(new RegExp("^/api/crm/leads/([0-9a-f-]+)/convert$","i"));
  if(convertMatch&&r.method==="POST"){
+  if(!canWrite)return err("Your workspace role is read-only for CRM changes",403);
   const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
   const lead=await e.DB.prepare("SELECT id,name,email,phone,source,notes,status FROM leads WHERE id=? AND tenant_id=?").bind(convertMatch[1],tid).first();if(!lead)return err("Lead not found",404);
   const existing=await e.DB.prepare("SELECT id FROM contacts WHERE tenant_id=? AND ((email IS NOT NULL AND email=?) OR (phone IS NOT NULL AND phone=?)) LIMIT 1").bind(tid,lead.email||"",lead.phone||"").first();
@@ -148,6 +157,8 @@ if(p.startsWith("/api/crm/")){
  }
  const match=p.match(/^\/api\/crm\/leads\/([0-9a-f-]+)$/i);
  if(match&&(r.method==="PATCH"||r.method==="DELETE")){
+  if(r.method==="DELETE"&&!canDelete)return err("Only Workspace Admins can delete CRM records",403);
+  if(r.method==="PATCH"&&!canWrite)return err("Your workspace role is read-only for CRM changes",403);
   const x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
   const id=match[1],existing=await e.DB.prepare("SELECT id FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!existing)return err("Lead not found",404);
   if(r.method==="DELETE"){await e.DB.prepare("DELETE FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).run();await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.deleted','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true})}
