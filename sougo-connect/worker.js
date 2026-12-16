@@ -4,9 +4,9 @@ const err=(m,s=400)=>j({error:m},s);
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 const un64=s=>Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));
 async function mac(v,k){const key=await crypto.subtle.importKey("raw",enc.encode(k),{name:"HMAC",hash:"SHA-256"},false,["sign"]);return b64(await crypto.subtle.sign("HMAC",key,enc.encode(v)))}
-async function hash(p,s=crypto.getRandomValues(new Uint8Array(16))){const k=await crypto.subtle.importKey("raw",enc.encode(p),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:s,iterations:310000,hash:"SHA-256"},k,256);return "pbkdf2$310000$"+b64(s)+"$"+b64(bits)}
+async function hash(p,s=crypto.getRandomValues(new Uint8Array(16))){const k=await crypto.subtle.importKey("raw",enc.encode(p),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:s,iterations:100000,hash:"SHA-256"},k,256);return "pbkdf2$100000$"+b64(s)+"$"+b64(bits)}
 const eq=(a,b)=>{if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let x=0;for(let i=0;i<a.length;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0};
-async function verify(p,s){const [kind,n,salt,expected]=(s||"").split("$");if(kind!=="pbkdf2"||n!=="310000")return false;return eq((await hash(p,un64(salt))).split("$")[3],expected)}
+async function verify(p,s){const [kind,n,salt,expected]=(s||"").split("$");if(kind!=="pbkdf2"||n!=="100000")return false;return eq((await hash(p,un64(salt))).split("$")[3],expected)}
 const getCookie=(r)=>{for(const p of (r.headers.get("cookie")||"").split(";")){const [k,...v]=p.trim().split("=");if(k===COOKIE)return v.join("=")}return null};
 const cookie=(v,age=TTL)=>COOKIE+"="+v+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age="+age;
 async function session(user,e){const p=b64(enc.encode(JSON.stringify({sub:user.id,role:user.role,exp:Math.floor(Date.now()/1000)+TTL,nonce:crypto.randomUUID()})));return p+"."+await mac(p,e.SESSION_SECRET)}
