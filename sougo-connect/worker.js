@@ -273,6 +273,39 @@ if(p.startsWith("/api/crm/")){
  }
  return err("Not found",404);
 }
+
+if(p.startsWith("/api/whatsapp/")){
+ const u=await auth(r,e);if(!u)return err("Authentication required",401);
+ const url=new URL(r.url),x=r.method==="POST"?await body(r):{};
+ const tid=u.role==="super_admin"?String(url.searchParams.get("tenantId")||x.tenantId||""):u.tenantId;
+ if(!tid||(u.role!=="super_admin"&&tid!==u.tenantId))return err("Workspace access denied",403);
+ const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
+ const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='whatsapp'").bind(tid).first();if(mod?.enabled!==1)return err("WhatsApp module is disabled",403);
+ if(p==="/api/whatsapp/conversations"&&r.method==="GET"){
+  const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,c.last_message_at,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c WHERE c.tenant_id=? AND c.provider='whatsapp' ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid).all();
+  return j({conversations:rows.results||[]});
+ }
+ const cm=p.match(/^\/api\/whatsapp\/conversations\/([0-9a-f-]+)\/messages$/i);
+ if(cm&&r.method==="GET"){
+  const conv=await e.DB.prepare("SELECT id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(cm[1],tid).first();if(!conv)return err("Conversation not found",404);
+  const rows=await e.DB.prepare("SELECT id,direction,body,provider_message_id,delivery_status,created_at FROM messages WHERE tenant_id=? AND conversation_id=? ORDER BY created_at ASC LIMIT 500").bind(tid,cm[1]).all();
+  return j({messages:rows.results||[]});
+ }
+ if(cm&&r.method==="POST"){
+  if(u.role!=="super_admin"&&u.tenantRole==="agent")return err("Manager or Workspace Admin permission required",403);
+  const text=String(x.text||"").trim();if(!text||text.length>4000)return err("Message must be 1–4000 characters");
+  if(!e.WHATSAPP_ACCESS_TOKEN)return err("WhatsApp API access token is not configured in Worker secrets",503);
+  const channel=await e.DB.prepare("SELECT phone_number_id FROM whatsapp_channels WHERE tenant_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").bind(tid).first();if(!channel)return err("WhatsApp phone number is not configured",503);
+  const conv=await e.DB.prepare("SELECT id,external_contact_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(cm[1],tid).first();if(!conv)return err("Conversation not found",404);
+  const response=await fetch("https://graph.facebook.com/v22.0/"+encodeURIComponent(channel.phone_number_id)+"/messages",{method:"POST",headers:{"Authorization":"Bearer "+e.WHATSAPP_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify({messaging_product:"whatsapp",recipient_type:"individual",to:conv.external_contact_id,type:"text",text:{preview_url:false,body:text}})});
+  const data=await response.json();if(!response.ok)return j({error:data.error?.message||"WhatsApp send failed",provider:data},502);
+  const mid=data.messages?.[0]?.id||null;
+  await e.DB.prepare("INSERT INTO messages(id,tenant_id,conversation_id,direction,body,provider_message_id,delivery_status) VALUES(?,?,?,'outbound',?,?,'sent')").bind(crypto.randomUUID(),tid,conv.id,text,mid).run();
+  await e.DB.prepare("UPDATE conversations SET last_message_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(conv.id,tid).run();
+  return j({ok:true,messageId:mid},201);
+ }
+ return err("Not found",404);
+}
 if(p==="/api/workspace/me"){const u=await auth(r,e);if(!u)return err("Authentication required",401);if(u.role==="super_admin")return err("Super Admin uses the platform control center",403);if(!u.tenantId||!u.tenantRole)return err("Active workspace membership required",403);const t=await e.DB.prepare("SELECT id,name,slug,brand_mode,logo_url,primary_color FROM tenants WHERE id=? AND status='active'").bind(u.tenantId).first();if(!t)return err("Workspace unavailable",403);const mods=await e.DB.prepare("SELECT module_key,enabled FROM tenant_modules WHERE tenant_id=?").bind(t.id).all();return j({user:{id:u.id,name:u.name,email:u.email,role:u.tenantRole},tenant:t,modules:mods.results||[]})}
 if(p==="/api/tenant/modules"){const u=await auth(r,e);if(!u)return err("Authentication required",401);if(!u.tenantId)return err("Tenant membership missing",403);const q=await e.DB.prepare("SELECT module_key,enabled FROM tenant_modules WHERE tenant_id=?").bind(u.tenantId).all();return j({modules:q.results||[]})}
 return err("Not found",404)}catch(ex){console.error("API error details",JSON.stringify({name:ex?.name||"Error",message:ex?.message||String(ex),stack:ex?.stack||null}));return err("Internal server error",500)}}};
