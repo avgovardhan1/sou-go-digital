@@ -1,5 +1,5 @@
 const enc=new TextEncoder();const COOKIE="sgc_session";const TTL=43200;
-const j=(d,s=200,h={})=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...h}});
+const j=(d,s=200,h={})=>new Response(JSON.stringify(d),{status:s,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","access-control-allow-origin":"https://sougo-connect.pages.dev","access-control-allow-credentials":"true","vary":"Origin",...h}});
 const err=(m,s=400)=>j({error:m},s);
 const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
 const un64=s=>Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));
