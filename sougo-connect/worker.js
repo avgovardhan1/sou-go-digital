@@ -83,6 +83,7 @@ if(p.startsWith("/api/tasks")){
  const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
  const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='crm'").bind(tid).first();if(mod?.enabled!==1)return err("CRM module is disabled",403);
  const canWrite=u.role==="super_admin"||u.tenantRole==="tenant_admin"||u.tenantRole==="manager";
+ if(p==="/api/tasks/assignees"&&r.method==="GET"){const q=await e.DB.prepare("SELECT u.id AS user_id,u.name,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.status='active' AND u.status='active' ORDER BY u.name").bind(tid).all();return j({members:q.results||[]})}
  if(p==="/api/tasks"&&r.method==="GET"){
   const status=url.searchParams.get("status")||"all",mine=url.searchParams.get("mine")==="1";
   const clauses=["t.tenant_id=?"],args=[tid];
