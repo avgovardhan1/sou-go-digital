@@ -54,6 +54,50 @@ if(p.startsWith("/api/crm/")){
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.created','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
   return j({ok:true,lead:{id,name,email,phone,status}},201);
  }
+
+ if(p==="/api/crm/contacts"&&r.method==="GET"){
+  const tid=await resolveTenant(url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+  const rows=await e.DB.prepare("SELECT c.id,c.name,c.email,c.phone,c.company,c.notes,c.source_lead_id,c.created_at,c.updated_at,(SELECT COUNT(*) FROM contact_activities a WHERE a.tenant_id=c.tenant_id AND a.contact_id=c.id) AS activity_count FROM contacts c WHERE c.tenant_id=? AND (?='' OR c.name LIKE '%'||?||'%' OR c.email LIKE '%'||?||'%' OR c.phone LIKE '%'||?||'%' OR c.company LIKE '%'||?||'%') ORDER BY c.name COLLATE NOCASE LIMIT 200").bind(tid,q,q,q,q,q).all();
+  return j({contacts:rows.results||[]});
+ }
+ if(p==="/api/crm/contacts"&&r.method==="POST"){
+  const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const name=String(x.name||"").trim(),email=x.email?String(x.email).trim().toLowerCase():null,phone=String(x.phone||"").trim()||null;
+  if(name.length<2||name.length>120)return err("Contact name must be 2–120 characters");
+  if(email&&!emailOk(email))return err("Enter a valid email address");
+  if(phone&&phone.length>40)return err("Phone number is too long");
+  const id=crypto.randomUUID();
+  await e.DB.prepare("INSERT INTO contacts(id,tenant_id,name,email,phone,company,notes) VALUES(?,?,?,?,?,?,?)").bind(id,tid,name,email,phone,String(x.company||"").slice(0,120)||null,String(x.notes||"").slice(0,3000)||null).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.contact.created','contact',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  return j({ok:true,contact:{id,name,email,phone}},201);
+ }
+ const contactMatch=p.match(/^\\/api\\/crm\\/contacts\\/([0-9a-f-]+)$/i);
+ if(contactMatch&&(r.method==="PATCH"||r.method==="DELETE")){
+  const id=contactMatch[1],x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const found=await e.DB.prepare("SELECT id FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!found)return err("Contact not found",404);
+  if(r.method==="DELETE"){await e.DB.prepare("DELETE FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).run();await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.contact.deleted','contact',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true})}
+  const name=String(x.name||"").trim(),email=x.email?String(x.email).trim().toLowerCase():null;if(name.length<2||name.length>120)return err("Contact name must be 2–120 characters");if(email&&!emailOk(email))return err("Enter a valid email address");
+  await e.DB.prepare("UPDATE contacts SET name=?,email=?,phone=?,company=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.company||"").slice(0,120)||null,String(x.notes||"").slice(0,3000)||null,id,tid).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.contact.updated','contact',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true});
+ }
+ const activityMatch=p.match(/^\\/api\\/crm\\/contacts\\/([0-9a-f-]+)\\/activities$/i);
+ if(activityMatch){
+  const id=activityMatch[1],x=r.method==="POST"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const found=await e.DB.prepare("SELECT id FROM contacts WHERE id=? AND tenant_id=?").bind(id,tid).first();if(!found)return err("Contact not found",404);
+  if(r.method==="GET"){const rows=await e.DB.prepare("SELECT id,activity_type,body,created_at,created_by FROM contact_activities WHERE tenant_id=? AND contact_id=? ORDER BY created_at DESC LIMIT 100").bind(tid,id).all();return j({activities:rows.results||[]})}
+  if(r.method==="POST"){const bodyText=String(x.body||"").trim(),type=String(x.type||"note");if(!bodyText||bodyText.length>3000)return err("Activity must be 1–3000 characters");if(!["note","call","email","meeting","whatsapp"].includes(type))return err("Invalid activity type");const aid=crypto.randomUUID();await e.DB.prepare("INSERT INTO contact_activities(id,tenant_id,contact_id,activity_type,body,created_by) VALUES(?,?,?,?,?,?)").bind(aid,tid,id,type,bodyText,u.id).run();return j({ok:true,id:aid},201)}
+ }
+ const convertMatch=p.match(/^\\/api\\/crm\\/leads\\/([0-9a-f-]+)\\/convert$/i);
+ if(convertMatch&&r.method==="POST"){
+  const x=await body(r),tid=await resolveTenant(x.tenantId);if(!tid)return err("CRM workspace unavailable or disabled",403);
+  const lead=await e.DB.prepare("SELECT id,name,email,phone,source,notes,status FROM leads WHERE id=? AND tenant_id=?").bind(convertMatch[1],tid).first();if(!lead)return err("Lead not found",404);
+  const existing=await e.DB.prepare("SELECT id FROM contacts WHERE tenant_id=? AND ((email IS NOT NULL AND email=?) OR (phone IS NOT NULL AND phone=?)) LIMIT 1").bind(tid,lead.email||"",lead.phone||"").first();
+  if(existing)return err("A contact with this email or phone already exists",409);
+  const id=crypto.randomUUID();await e.DB.prepare("INSERT INTO contacts(id,tenant_id,name,email,phone,notes,source_lead_id) VALUES(?,?,?,?,?,?,?)").bind(id,tid,lead.name,lead.email,lead.phone,lead.notes,lead.id).run();
+  await e.DB.prepare("UPDATE leads SET status='converted',updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(lead.id,tid).run();
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.converted','contact',?)").bind(crypto.randomUUID(),u.id,tid,id).run();return j({ok:true,contactId:id},201);
+ }
  const match=p.match(/^\/api\/crm\/leads\/([0-9a-f-]+)$/i);
  if(match&&(r.method==="PATCH"||r.method==="DELETE")){
   const x=r.method==="PATCH"?await body(r):{},tid=await resolveTenant(x.tenantId||url.searchParams.get("tenantId"));if(!tid)return err("CRM workspace unavailable or disabled",403);
