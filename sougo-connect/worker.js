@@ -57,7 +57,7 @@ async function runAutomationEvent(e,tenantId,triggerType,eventRef,context={}){
  }
  return outcomes;
 }
-export default {async fetch(r,e){try{const u=new URL(r.url),p=u.pathname;if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
+export default {async fetch(r,env){try{const u=new URL(r.url),p=u.pathname;const sessionMode=(r.method!=="GET"||p.startsWith("/api/auth/")||p==="/webhooks/whatsapp")?"first-primary":"first-unconstrained";const e={...env,DB:env.DB.withSession(r.headers.get("x-d1-bookmark")||sessionMode)};if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
 
 // Public Meta WhatsApp webhook: verification + signed event ingestion.
 if(p==="/webhooks/whatsapp"&&r.method==="GET"){
