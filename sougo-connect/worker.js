@@ -291,6 +291,7 @@ if(p.startsWith("/api/whatsapp/")){
  if(profileMatch&&r.method==="PATCH"){
   const isAssignedAgent=u.role!=="super_admin"&&u.tenantRole==="agent";
   const conv=await e.DB.prepare("SELECT id,external_contact_id,assigned_user_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(profileMatch[1],tid).first();if(!conv)return err("Conversation not found",404);if(isAssignedAgent&&conv.assigned_user_id!==u.id)return err("You can update only conversations assigned to you",403);
+  if(isAssignedAgent&&Object.keys(x).some(k=>!["priority","label"].includes(k)))return err("Agents can update only priority and label",403);
   const assigned=Object.prototype.hasOwnProperty.call(x,"assignedUserId")?(x.assignedUserId?String(x.assignedUserId):null):undefined;
   if(assigned!==undefined&&assigned){const member=await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tid,assigned).first();if(!member)return err("Assigned team member is not active in this workspace")}
   if(assigned!==undefined)await e.DB.prepare("UPDATE conversations SET assigned_user_id=? WHERE id=? AND tenant_id=?").bind(assigned,conv.id,tid).run();
@@ -304,6 +305,19 @@ if(p.startsWith("/api/whatsapp/")){
   if(Object.keys(values).length){await e.DB.prepare("INSERT INTO whatsapp_customer_profiles(id,tenant_id,wa_id,display_name,email,company,notes) VALUES(?,?,?,?,?,?,?) ON CONFLICT(tenant_id,wa_id) DO UPDATE SET display_name=COALESCE(excluded.display_name,whatsapp_customer_profiles.display_name),email=COALESCE(excluded.email,whatsapp_customer_profiles.email),company=COALESCE(excluded.company,whatsapp_customer_profiles.company),notes=COALESCE(excluded.notes,whatsapp_customer_profiles.notes),updated_at=CURRENT_TIMESTAMP").bind(crypto.randomUUID(),tid,conv.external_contact_id,values.displayName||null,values.email||null,values.company||null,values.notes||null).run()}
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id,metadata_json) VALUES(?,?,?,'whatsapp.conversation.updated','whatsapp_conversation',?,?)").bind(crypto.randomUUID(),u.id,tid,conv.id,JSON.stringify({assignedUserId:assigned===undefined?null:assigned,profileUpdated:Object.keys(values).length>0})).run();
   return j({ok:true});
+ }
+ if(p==="/api/whatsapp/quick-replies"&&r.method==="GET"){
+  const q=await e.DB.prepare("SELECT id,title,body,created_at FROM whatsapp_quick_replies WHERE tenant_id=? ORDER BY title COLLATE NOCASE").bind(tid).all();return j({quickReplies:q.results||[]});
+ }
+ if(p==="/api/whatsapp/quick-replies"&&r.method==="POST"){
+  if(u.role!=="super_admin"&&!["tenant_admin","manager"].includes(u.tenantRole))return err("Only Workspace Admins and Managers can create quick replies",403);
+  const title=String(x.title||"").trim(),text=String(x.body||"").trim();if(title.length<2||title.length>80||!text||text.length>1000)return err("Enter a title and a reply of up to 1,000 characters");
+  const id=crypto.randomUUID();await e.DB.prepare("INSERT INTO whatsapp_quick_replies(id,tenant_id,title,body,created_by) VALUES(?,?,?,?,?)").bind(id,tid,title,text,u.id).run();return j({ok:true,quickReply:{id,title,body:text}},201);
+ }
+ const quickReplyMatch=p.match(/^\/api\/whatsapp\/quick-replies\/([0-9a-f-]+)$/i);
+ if(quickReplyMatch&&r.method==="DELETE"){
+  if(u.role!=="super_admin"&&!["tenant_admin","manager"].includes(u.tenantRole))return err("Only Workspace Admins and Managers can delete quick replies",403);
+  const q=await e.DB.prepare("DELETE FROM whatsapp_quick_replies WHERE id=? AND tenant_id=?").bind(quickReplyMatch[1],tid).run();return q.meta.changes?j({ok:true}):err("Quick reply not found",404);
  }
  if(p==="/api/whatsapp/assignees"&&r.method==="GET"){
   const q=await e.DB.prepare("SELECT u.id AS user_id,u.name,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.status='active' AND u.status='active' ORDER BY u.name").bind(tid).all();return j({members:q.results||[]});
