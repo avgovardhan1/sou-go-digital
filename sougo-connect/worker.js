@@ -277,7 +277,7 @@ if(p.startsWith("/api/crm/")){
 
 if(p.startsWith("/api/whatsapp/")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
- const url=new URL(r.url),x=r.method==="POST"?await body(r):{};
+ const url=new URL(r.url),x=(r.method==="POST"||r.method==="PATCH"||r.method==="PUT")?await body(r):{};
  const tid=u.role==="super_admin"?String(url.searchParams.get("tenantId")||x.tenantId||""):u.tenantId;
  if(!tid||(u.role!=="super_admin"&&tid!==u.tenantId))return err("Workspace access denied",403);
  const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
