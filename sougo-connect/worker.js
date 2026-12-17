@@ -12,6 +12,47 @@ const getCookie=(r)=>{for(const part of (r.headers.get("cookie")||"").split(";")
 async function auth(r,e){const header=r.headers.get("authorization")||"";const t=header.startsWith("Bearer ")?header.slice(7):getCookie(r);if(!t||!e.SESSION_SECRET)return null;const [p,s]=t.split(".");if(!p||!s||!eq(await mac(p,e.SESSION_SECRET),s))return null;try{const x=JSON.parse(new TextDecoder().decode(un64(p)));if(x.exp<Math.floor(Date.now()/1000))return null;const u=await e.DB.prepare("SELECT id,email,name,role,status FROM users WHERE id=?").bind(x.sub).first();if(!u||u.status!=="active"||u.role!==x.role)return null;const m=await e.DB.prepare("SELECT tenant_id,role FROM memberships WHERE user_id=? AND status='active' ORDER BY created_at ASC LIMIT 1").bind(u.id).first();return {...u,tenantId:m?.tenant_id||null,tenantRole:m?.role||null}}catch{return null}}
 async function body(r){if(!(r.headers.get("content-type")||"").includes("application/json"))throw Error("JSON required");const t=await r.text();if(t.length>20000)throw Error("Request too large");return JSON.parse(t||"{}")}
 const emailOk=v=>typeof v==="string"&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)&&v.length<255;
+async function runAutomationEvent(e,tenantId,triggerType,eventRef,context={}){
+ const workflows=await e.DB.prepare("SELECT id,action_type,config_json,name FROM automation_workflows WHERE tenant_id=? AND trigger_type=? AND status='active' ORDER BY created_at ASC LIMIT 50").bind(tenantId,triggerType).all();
+ const outcomes=[];
+ for(const wf of workflows.results||[]){
+  const runId=crypto.randomUUID();
+  try{
+   const prior=await e.DB.prepare("SELECT id FROM automation_runs WHERE tenant_id=? AND workflow_id=? AND trigger_type=? AND event_ref=?").bind(tenantId,wf.id,triggerType,eventRef).first();
+   if(prior){outcomes.push({workflowId:wf.id,status:"duplicate"});continue}
+   await e.DB.prepare("INSERT INTO automation_runs(id,tenant_id,workflow_id,trigger_type,event_ref,status) VALUES(?,?,?,?,?,'running')").bind(runId,tenantId,wf.id,triggerType,eventRef).run();
+   let cfg={};try{cfg=JSON.parse(wf.config_json||"{}")}catch{}
+   let result={};
+   if(wf.action_type==="create_task"){
+    const title=String(cfg.taskTitle||"").trim();if(!title)throw Error("Task title is missing");
+    const assigned=cfg.assigneeId?String(cfg.assigneeId):null;
+    if(assigned&&!await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tenantId,assigned).first())throw Error("Configured assignee is no longer an active workspace member");
+    const leadId=context.leadId||null,id=crypto.randomUUID();
+    await e.DB.prepare("INSERT INTO tasks(id,tenant_id,title,description,status,priority,assigned_user_id,related_lead_id) VALUES(?,?,?,?,'open','normal',?,?)").bind(id,tenantId,title,"Created by automation: "+wf.name,assigned,leadId).run();
+    result={taskId:id,action:"task_created"};
+   }else if(wf.action_type==="assign_lead"){
+    if(!context.leadId)throw Error("This trigger did not provide a lead to assign");
+    const assigned=String(cfg.assigneeId||"");if(!assigned)throw Error("Choose a team member in the workflow");
+    if(!await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tenantId,assigned).first())throw Error("Configured assignee is no longer active");
+    const q=await e.DB.prepare("UPDATE leads SET assigned_user_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(assigned,context.leadId,tenantId).run();if(!q.meta.changes)throw Error("Lead was not found");
+    result={leadId:context.leadId,assignedUserId:assigned,action:"lead_assigned"};
+   }else if(wf.action_type==="add_lead_label"){
+    if(!context.leadId)throw Error("This trigger did not provide a lead to label");
+    const label=String(cfg.label||"").trim();if(!label)throw Error("Lead label is missing");
+    const q=await e.DB.prepare("UPDATE leads SET label=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(label,context.leadId,tenantId).run();if(!q.meta.changes)throw Error("Lead was not found");
+    result={leadId:context.leadId,label,action:"lead_labeled"};
+   }else throw Error("Unsupported action for live automation");
+   await e.DB.prepare("UPDATE automation_runs SET status='success',result_json=?,finished_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(JSON.stringify(result),runId,tenantId).run();
+   outcomes.push({workflowId:wf.id,status:"success"});
+  }catch(ex){
+   const exists=await e.DB.prepare("SELECT id FROM automation_runs WHERE id=?").bind(runId).first();
+   if(!exists)await e.DB.prepare("INSERT INTO automation_runs(id,tenant_id,workflow_id,trigger_type,event_ref,status,error_message,finished_at) VALUES(?,?,?,?,?,'failed',?,CURRENT_TIMESTAMP)").bind(runId,tenantId,wf.id,triggerType,eventRef,String(ex.message||ex).slice(0,500)).run();
+   else await e.DB.prepare("UPDATE automation_runs SET status='failed',error_message=?,finished_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(String(ex.message||ex).slice(0,500),runId,tenantId).run();
+   outcomes.push({workflowId:wf.id,status:"failed",error:String(ex.message||ex)});
+  }
+ }
+ return outcomes;
+}
 export default {async fetch(r,e){try{const u=new URL(r.url),p=u.pathname;if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
 
 // Public Meta WhatsApp webhook: verification + signed event ingestion.
@@ -48,6 +89,7 @@ if(p==="/webhooks/whatsapp"&&r.method==="POST"){
     const bodyText=msg.text?.body||msg.button?.text||msg.interactive?.button_reply?.title||msg.interactive?.list_reply?.title||("["+String(msg.type||"message")+"]");
     await e.DB.prepare("INSERT INTO messages(id,tenant_id,conversation_id,direction,body,provider_message_id,delivery_status) VALUES(?,?,?,'inbound',?,?,'received')").bind(crypto.randomUUID(),tid,conversation.id,String(bodyText).slice(0,4000),String(msg.id)).run();
     await e.DB.prepare("UPDATE conversations SET contact_name=COALESCE(?,contact_name),last_message_at=CURRENT_TIMESTAMP,status='open' WHERE id=? AND tenant_id=?").bind(profile,conversation.id,tid).run();
+    await runAutomationEvent(e,tid,"whatsapp_inbound",String(msg.id),{conversationId:conversation.id,waId});
    }
    for(const status of value.statuses||[]){
     if(status.id)await e.DB.prepare("UPDATE messages SET delivery_status=? WHERE provider_message_id=?").bind(String(status.status||"unknown"),String(status.id)).run();
@@ -77,6 +119,7 @@ if(p.startsWith("/api/automation/")){
  if(!tid||(u.role!=="super_admin"&&tid!==u.tenantId))return err("Workspace access denied",403);
  const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
  const enabled=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='automation'").bind(tid).first();if(enabled?.enabled!==1)return err("Automation module is disabled for this workspace",403);
+ if(p==="/api/automation/runs"&&r.method==="GET"){const q=await e.DB.prepare("SELECT r.id,r.workflow_id,w.name AS workflow_name,r.trigger_type,r.event_ref,r.status,r.result_json,r.error_message,r.started_at,r.finished_at FROM automation_runs r JOIN automation_workflows w ON w.id=r.workflow_id WHERE r.tenant_id=? ORDER BY r.started_at DESC LIMIT 100").bind(tid).all();return j({runs:q.results||[]})}
  if(p==="/api/automation/workflows"&&r.method==="GET"){const q=await e.DB.prepare("SELECT id,name,description,trigger_type,action_type,config_json,status,created_at,updated_at FROM automation_workflows WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(tid).all();return j({workflows:q.results||[]})}
  if(p==="/api/automation/workflows"&&r.method==="POST"){
   const name=String(x.name||"").trim(),description=String(x.description||"").trim(),trigger=String(x.triggerType||""),action=String(x.actionType||"");
@@ -90,7 +133,9 @@ if(p.startsWith("/api/automation/")){
  }
  const wm=p.match(/^\/api\/automation\/workflows\/([0-9a-f-]+)$/i);
  if(wm&&r.method==="PATCH"){
-  const status=String(x.status||"");if(!["draft","paused"].includes(status))return err("Workflows can only be saved as draft or paused until the execution engine is enabled");
+  const status=String(x.status||"");if(!["draft","paused","active"].includes(status))return err("Invalid workflow status");
+  if(status==="active"){const wf=await e.DB.prepare("SELECT trigger_type,action_type,config_json FROM automation_workflows WHERE id=? AND tenant_id=?").bind(wm[1],tid).first();if(!wf)return err("Workflow not found",404);if(!["lead_created","lead_stage_changed","whatsapp_inbound"].includes(wf.trigger_type))return err("This trigger is not supported by the live runner yet");if(!["create_task","assign_lead","add_lead_label"].includes(wf.action_type))return err("This action is not supported by the live runner yet");let c={};try{c=JSON.parse(wf.config_json||"{}")}catch{}if(wf.action_type==="create_task"&&!String(c.taskTitle||"").trim())return err("Task title is required");if(wf.action_type==="assign_lead"&&(!c.assigneeId||!await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tid,String(c.assigneeId)).first()))return err("Choose an active workspace assignee");if(wf.action_type==="add_lead_label"&&!String(c.label||"").trim())return err("Lead label is required");}
+  const q=await e.DB.prepare("UPDATE automation_workflows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(status,wm[1],tid).run();return q.meta.changes?j({ok:true}):err("Workflow not found",404)
   const q=await e.DB.prepare("UPDATE automation_workflows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(status,wm[1],tid).run();return q.meta.changes?j({ok:true}):err("Workflow not found",404)
  }
  if(wm&&r.method==="DELETE"){const q=await e.DB.prepare("DELETE FROM automation_workflows WHERE id=? AND tenant_id=?").bind(wm[1],tid).run();return q.meta.changes?j({ok:true}):err("Workflow not found",404)}
@@ -234,6 +279,7 @@ if(p.startsWith("/api/crm/")){
   const id=crypto.randomUUID();
   await e.DB.prepare("INSERT INTO leads(id,tenant_id,name,email,phone,source,service_key,status,notes,follow_up_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,tid,name,email,phone,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null).run();
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.created','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  await runAutomationEvent(e,tid,"lead_created",id,{leadId:id});
   return j({ok:true,lead:{id,name,email,phone,status}},201);
  }
 
@@ -297,7 +343,9 @@ if(p.startsWith("/api/crm/")){
   const name=String(x.name||"").trim();if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
   const email=x.email?String(x.email).trim().toLowerCase():null;if(email&&!emailOk(email))return err("Enter a valid email address");
   await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,follow_up_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null,id,tid).run();
+  const oldLead=await e.DB.prepare("SELECT status FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).first();
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.updated','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
+  if(oldLead&&oldLead.status!==status)await runAutomationEvent(e,tid,"lead_stage_changed",id+":"+status,{leadId:id,newStatus:status});
   return j({ok:true});
  }
  return err("Not found",404);
