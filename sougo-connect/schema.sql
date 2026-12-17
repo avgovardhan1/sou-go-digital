@@ -54,3 +54,7 @@ CREATE TABLE IF NOT EXISTS automation_workflows (
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_automation_workflows_tenant ON automation_workflows(tenant_id,status,created_at DESC);
+
+ALTER TABLE leads ADD COLUMN label TEXT;
+CREATE TABLE IF NOT EXISTS automation_runs (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,workflow_id TEXT NOT NULL REFERENCES automation_workflows(id) ON DELETE CASCADE,trigger_type TEXT NOT NULL,event_ref TEXT,status TEXT NOT NULL,result_json TEXT,error_message TEXT,started_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,finished_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_tenant ON automation_runs(tenant_id,started_at DESC);
