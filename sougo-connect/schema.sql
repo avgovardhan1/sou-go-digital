@@ -37,3 +37,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(tenant_id,assigned_user_i
 
 CREATE TABLE IF NOT EXISTS whatsapp_channels (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,phone_number_id TEXT NOT NULL UNIQUE,waba_id TEXT,display_phone_number TEXT,status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_tenant ON whatsapp_channels(tenant_id);
+
+
+CREATE TABLE IF NOT EXISTS whatsapp_customer_profiles (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,wa_id TEXT NOT NULL,profile_name TEXT,display_name TEXT,email TEXT,company TEXT,notes TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,wa_id));
+CREATE INDEX IF NOT EXISTS idx_wa_profiles_tenant ON whatsapp_customer_profiles(tenant_id,display_name);
