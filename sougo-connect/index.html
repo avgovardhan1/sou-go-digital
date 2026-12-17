@@ -341,7 +341,7 @@ async function loadCrm(){
  const counts=s.counts||{new:0,contacted:0,qualified:0,converted:0,lost:0},stages=["new","contacted","qualified","converted","lost"],names=["New","Contacted","Qualified","Converted","Lost"],colors=["#8062d6","#6099df","#35b6a5","#f0a052","#9692a5"];
  const total=Number(s.total??Object.values(counts).reduce((a,b)=>a+Number(b||0),0)),leads=l.leads||[];
  $("crmTotal").textContent=total;$("crmNew").textContent=counts.new||0;$("crmQualified").textContent=counts.qualified||0;$("crmConverted").textContent=counts.converted||0;
- $("crmConversion").textContent+(total?Math.round(Number(counts.converted||0)/total*100):0)+"%";
+ $("crmConversion").textContent=(total?Math.round(Number(counts.converted||0)/total*100):0)+"%";
  const maxStage=Math.max(1,...stages.map(k=>Number(counts[k]||0)));
  $("crmPipeline").innerHTML=stages.map((k,i)=>{const n=Number(counts[k]||0),pct=total?Math.max(n?7:0,n/maxStage*100):0;return '<div class="sc-stage"><div class="sc-stage-top"><b>'+names[i]+'</b><strong>'+n+'</strong></div><div class="sc-stage-track"><div class="sc-stage-fill" style="height:'+pct+'%;background:linear-gradient(180deg,'+colors[i]+','+colors[i]+'bb)"></div></div><div class="sc-stage-foot">'+(total?Math.round(n/total*100):0)+'% of leads</div></div>'}).join("");
  $("crmFollowups").textContent=leads.filter(x=>x.follow_up_at&&Date.parse(x.follow_up_at)<=Date.now()).length;
