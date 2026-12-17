@@ -283,7 +283,8 @@ if(p.startsWith("/api/whatsapp/")){
  const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
  const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='whatsapp'").bind(tid).first();if(mod?.enabled!==1)return err("WhatsApp module is disabled",403);
  if(p==="/api/whatsapp/conversations"&&r.method==="GET"){
-  const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,au.name AS assigned_name,c.last_message_at,wp.display_name,wp.email AS customer_email,wp.company AS customer_company,wp.notes AS customer_notes,wp.profile_name,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c LEFT JOIN users au ON au.id=c.assigned_user_id LEFT JOIN whatsapp_customer_profiles wp ON wp.tenant_id=c.tenant_id AND wp.wa_id=c.external_contact_id WHERE c.tenant_id=? AND c.provider='whatsapp' ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid).all();
+  const assignedOnly=u.role!=="super_admin"&&u.tenantRole==="agent";
+  const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,au.name AS assigned_name,c.last_message_at,wp.display_name,wp.email AS customer_email,wp.company AS customer_company,wp.notes AS customer_notes,wp.profile_name,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c LEFT JOIN users au ON au.id=c.assigned_user_id LEFT JOIN whatsapp_customer_profiles wp ON wp.tenant_id=c.tenant_id AND wp.wa_id=c.external_contact_id WHERE c.tenant_id=? AND c.provider='whatsapp' AND (?=0 OR c.assigned_user_id=?) ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid,assignedOnly?1:0,u.id).all();
   return j({conversations:rows.results||[]});
  }
  const profileMatch=p.match(/^\/api\/whatsapp\/conversations\/([0-9a-f-]+)$/i);
@@ -304,12 +305,14 @@ if(p.startsWith("/api/whatsapp/")){
  }
  const cm=p.match(/^\/api\/whatsapp\/conversations\/([0-9a-f-]+)\/messages$/i);
  if(cm&&r.method==="GET"){
-  const conv=await e.DB.prepare("SELECT id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(cm[1],tid).first();if(!conv)return err("Conversation not found",404);
+  const conv=await e.DB.prepare("SELECT id,assigned_user_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(cm[1],tid).first();if(!conv)return err("Conversation not found",404);
+  if(u.role!=="super_admin"&&u.tenantRole==="agent"&&conv.assigned_user_id!==u.id)return err("This conversation is not assigned to you",403);
   const rows=await e.DB.prepare("SELECT id,direction,body,provider_message_id,delivery_status,created_at FROM messages WHERE tenant_id=? AND conversation_id=? ORDER BY created_at ASC LIMIT 500").bind(tid,cm[1]).all();
   return j({messages:rows.results||[]});
  }
  if(cm&&r.method==="POST"){
-  if(u.role!=="super_admin"&&u.tenantRole==="agent")return err("Manager or Workspace Admin permission required",403);
+  const assignedConv=await e.DB.prepare("SELECT id,assigned_user_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(cm[1],tid).first();if(!assignedConv)return err("Conversation not found",404);
+  if(u.role!=="super_admin"&&u.tenantRole==="agent"&&assignedConv.assigned_user_id!==u.id)return err("You can reply only to conversations assigned to you",403);
   const text=String(x.text||"").trim();if(!text||text.length>4000)return err("Message must be 1–4000 characters");
   if(!e.WHATSAPP_ACCESS_TOKEN)return err("WhatsApp API access token is not configured in Worker secrets",503);
   const channel=await e.DB.prepare("SELECT phone_number_id FROM whatsapp_channels WHERE tenant_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").bind(tid).first();if(!channel)return err("WhatsApp phone number is not configured",503);
