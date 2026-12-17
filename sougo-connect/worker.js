@@ -69,6 +69,34 @@ if(p==="/api/admin/tenants"&&r.method==="POST"){const x=await body(r),name=Strin
 const m=p.match(/^\/api\/admin\/tenants\/([0-9a-f-]+)\/status$/i);if(m&&r.method==="PATCH"){const x=await body(r);if(!["active","suspended"].includes(x.status))return err("Invalid status");const q=await e.DB.prepare("UPDATE tenants SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(x.status,m[1]).run();return q.meta.changes?j({ok:true}):err("Tenant not found",404)}}
 
 
+if(p.startsWith("/api/automation/")){
+ const u=await auth(r,e);if(!u)return err("Authentication required",401);
+ if(u.role!=="super_admin"&&!["tenant_admin","manager"].includes(u.tenantRole))return err("Workspace Admin or Manager access required",403);
+ const url=new URL(r.url),x=(r.method==="POST"||r.method==="PATCH")?await body(r):{};
+ const tid=u.role==="super_admin"?String(url.searchParams.get("tenantId")||x.tenantId||""):u.tenantId;
+ if(!tid||(u.role!=="super_admin"&&tid!==u.tenantId))return err("Workspace access denied",403);
+ const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
+ const enabled=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='automation'").bind(tid).first();if(enabled?.enabled!==1)return err("Automation module is disabled for this workspace",403);
+ if(p==="/api/automation/workflows"&&r.method==="GET"){const q=await e.DB.prepare("SELECT id,name,description,trigger_type,action_type,config_json,status,created_at,updated_at FROM automation_workflows WHERE tenant_id=? ORDER BY created_at DESC LIMIT 100").bind(tid).all();return j({workflows:q.results||[]})}
+ if(p==="/api/automation/workflows"&&r.method==="POST"){
+  const name=String(x.name||"").trim(),description=String(x.description||"").trim(),trigger=String(x.triggerType||""),action=String(x.actionType||"");
+  if(name.length<3||name.length>100)return err("Workflow name must be 3–100 characters");
+  if(!["lead_created","lead_stage_changed","whatsapp_inbound","task_due"].includes(trigger))return err("Choose a supported trigger");
+  if(!["create_task","assign_lead","send_whatsapp_template","add_lead_label"].includes(action))return err("Choose a supported action");
+  const config={assigneeId:x.assigneeId?String(x.assigneeId):null,taskTitle:String(x.taskTitle||"").slice(0,120),messageTemplate:String(x.messageTemplate||"").slice(0,1000),label:String(x.label||"").slice(0,40)};
+  if(action==="create_task"&&!config.taskTitle)return err("Enter a task title for the create-task action");
+  if(action==="send_whatsapp_template"&&!config.messageTemplate)return err("Add a message template before saving");
+  const id=crypto.randomUUID();await e.DB.prepare("INSERT INTO automation_workflows(id,tenant_id,name,description,trigger_type,action_type,config_json,status,created_by) VALUES(?,?,?,?,?,?,?,'draft',?)").bind(id,tid,name,description||null,trigger,action,JSON.stringify(config),u.id).run();return j({ok:true,workflow:{id,name,description,trigger_type:trigger,action_type:action,config_json:JSON.stringify(config),status:"draft"}},201)
+ }
+ const wm=p.match(/^\/api\/automation\/workflows\/([0-9a-f-]+)$/i);
+ if(wm&&r.method==="PATCH"){
+  const status=String(x.status||"");if(!["draft","paused"].includes(status))return err("Workflows can only be saved as draft or paused until the execution engine is enabled");
+  const q=await e.DB.prepare("UPDATE automation_workflows SET status=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(status,wm[1],tid).run();return q.meta.changes?j({ok:true}):err("Workflow not found",404)
+ }
+ if(wm&&r.method==="DELETE"){const q=await e.DB.prepare("DELETE FROM automation_workflows WHERE id=? AND tenant_id=?").bind(wm[1],tid).run();return q.meta.changes?j({ok:true}):err("Workflow not found",404)}
+ return err("Automation endpoint not found",404);
+}
+
 if(p.startsWith("/api/team/")){
  const u=await auth(r,e);if(!u)return err("Authentication required",401);
  if(u.role!=="super_admin")return err("Super Admin access required",403);
