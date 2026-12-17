@@ -286,7 +286,7 @@ if(p.startsWith("/api/whatsapp/")){
   const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,au.name AS assigned_name,c.last_message_at,wp.display_name,wp.email AS customer_email,wp.company AS customer_company,wp.notes AS customer_notes,wp.profile_name,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c LEFT JOIN users au ON au.id=c.assigned_user_id LEFT JOIN whatsapp_customer_profiles wp ON wp.tenant_id=c.tenant_id AND wp.wa_id=c.external_contact_id WHERE c.tenant_id=? AND c.provider='whatsapp' ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid).all();
   return j({conversations:rows.results||[]});
  }
- const profileMatch=p.match(/^\\/api\\/whatsapp\\/conversations\\/([0-9a-f-]+)$/i);
+ const profileMatch=p.match(/^\/api\/whatsapp\/conversations\/([0-9a-f-]+)$/i);
  if(profileMatch&&r.method==="PATCH"){
   if(u.role!=="super_admin"&&!["tenant_admin","manager"].includes(u.tenantRole))return err("Manager or Workspace Admin permission required",403);
   const conv=await e.DB.prepare("SELECT id,external_contact_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(profileMatch[1],tid).first();if(!conv)return err("Conversation not found",404);
