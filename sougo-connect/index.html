@@ -172,7 +172,7 @@ async function initWhatsApp(){
  const d=await api("/api/admin/tenants"),sel=$("waTenant"),ts=d.tenants||[];
  sel.innerHTML=ts.map(t=>'<option value="'+safe(t.id)+'">'+safe(t.name)+'</option>').join("");
  if(!ts.length){$("waNotice").textContent="No workspaces found.";return}
- waTenant=sel.value;sel.onchange=()=>{waTenant=sel.value;waConversation="";loadWhatsApp().catch(e=>$("waNotice").textContent=e.message)};
+ waTenant=sel.value;sel.onchange=async()=>{waTenant=sel.value;waConversation="";try{await loadWaAssignees();await loadWhatsApp()}catch(e){$("waNotice").textContent=e.message}};
  await loadWaAssignees();await loadWhatsApp();
 }
 async function loadWaAssignees(){
