@@ -342,8 +342,8 @@ if(p.startsWith("/api/crm/")){
   const allowed=["new","contacted","qualified","converted","lost"];const status=x.status;if(!allowed.includes(status))return err("Choose a valid lead status");
   const name=String(x.name||"").trim();if(name.length<2||name.length>120)return err("Lead name must be 2–120 characters");
   const email=x.email?String(x.email).trim().toLowerCase():null;if(email&&!emailOk(email))return err("Enter a valid email address");
-  await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,follow_up_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null,id,tid).run();
   const oldLead=await e.DB.prepare("SELECT status FROM leads WHERE id=? AND tenant_id=?").bind(id,tid).first();
+  await e.DB.prepare("UPDATE leads SET name=?,email=?,phone=?,source=?,service_key=?,status=?,notes=?,follow_up_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=?").bind(name,email,String(x.phone||"").slice(0,40)||null,String(x.source||"").slice(0,80)||null,String(x.service||"").slice(0,100)||null,status,String(x.notes||"").slice(0,3000)||null,x.followUpAt?new Date(x.followUpAt).toISOString():null,id,tid).run();
   await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id) VALUES(?,?,?,'crm.lead.updated','lead',?)").bind(crypto.randomUUID(),u.id,tid,id).run();
   if(oldLead&&oldLead.status!==status)await runAutomationEvent(e,tid,"lead_stage_changed",id+":"+status,{leadId:id,newStatus:status});
   return j({ok:true});
