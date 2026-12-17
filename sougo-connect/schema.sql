@@ -44,3 +44,13 @@ CREATE INDEX IF NOT EXISTS idx_wa_profiles_tenant ON whatsapp_customer_profiles(
 
 CREATE TABLE IF NOT EXISTS whatsapp_quick_replies (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created_by TEXT REFERENCES users(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,title));
 CREATE INDEX IF NOT EXISTS idx_wa_quick_replies_tenant ON whatsapp_quick_replies(tenant_id,title);
+
+
+CREATE TABLE IF NOT EXISTS automation_workflows (
+ id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ name TEXT NOT NULL, description TEXT, trigger_type TEXT NOT NULL, action_type TEXT NOT NULL,
+ config_json TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'draft',
+ created_by TEXT REFERENCES users(id), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_automation_workflows_tenant ON automation_workflows(tenant_id,status,created_at DESC);
