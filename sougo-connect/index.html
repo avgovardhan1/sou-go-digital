@@ -230,6 +230,20 @@ $("refreshWa").onclick=()=>runButtonLoading($("refreshWa"),loadWhatsApp);
 $("waSaveProfile").onclick=async()=>{if(!waConversation)return;const btn=$("waSaveProfile");btn.disabled=true;btn.textContent="Saving…";try{await api("/api/whatsapp/conversations/"+waConversation+"?tenantId="+encodeURIComponent(waTenant),{method:"PATCH",body:JSON.stringify({assignedUserId:$("waAssignedUser").value||null,displayName:$("waProfileName").value,email:$("waProfileEmail").value,company:$("waProfileCompany").value,notes:$("waProfileNotes").value})});await loadWhatsApp();}catch(e){alert(e.message)}finally{btn.disabled=false;btn.textContent="Save customer & assignment"}};
 $("waSendForm").onsubmit=async e=>{e.preventDefault();if(!waConversation)return;const text=$("waMessageText").value.trim();if(!text)return;const btn=$("waSend");btn.disabled=true;btn.textContent="Sending…";try{await api("/api/whatsapp/conversations/"+waConversation+"/messages?tenantId="+encodeURIComponent(waTenant),{method:"POST",body:JSON.stringify({text})});$("waMessageText").value="";await loadWhatsApp()}catch(err){alert(err.message)}finally{btn.disabled=false;btn.textContent="Send"}};
 
+// Keep both control-center and assigned staff inboxes fresh while the portal is open.
+let sougoInboxPollBusy=false;
+setInterval(async()=>{
+ if(sougoInboxPollBusy||document.hidden)return;
+ const adminOpen=!$("app").classList.contains("hidden")&&!$("whatsapp").classList.contains("hidden");
+ const staffOpen=!$("staffApp").classList.contains("hidden");
+ if(!adminOpen&&!staffOpen)return;
+ sougoInboxPollBusy=true;
+ try{
+  if(adminOpen)await loadWhatsApp();
+  if(staffOpen)await loadStaffWhatsApp();
+ }catch(e){console.warn("WhatsApp inbox refresh failed",e)}
+ finally{sougoInboxPollBusy=false}
+},5000);
 const mods=[["CRM & Leads","Customer records and enquiry pipeline"],["WhatsApp Inbox","Business messaging and conversations"],["Automation","Follow-up workflows"],["Team","Staff and permissions"],["Analytics","Performance reporting"],["Billing","Plans and invoices"],["Integrations","Website and external APIs"]];$("moduleCards").innerHTML=mods.map(m=>'<article class="card"><b>'+m[0]+'</b><p>'+m[1]+'</p></article>').join("");
 if(authToken)api("/api/auth/me").then(x=>{if(x.user.role==="super_admin")show();else showStaff(x.user)}).catch(()=>{authToken="";sessionStorage.removeItem("sougo_connect_token")});
 </script></body></html>
