@@ -59,3 +59,20 @@ CREATE TABLE IF NOT EXISTS automation_runs (id TEXT PRIMARY KEY,tenant_id TEXT N
 CREATE INDEX IF NOT EXISTS idx_automation_runs_tenant ON automation_runs(tenant_id,started_at DESC);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_automation_runs_event ON automation_runs(tenant_id,workflow_id,trigger_type,event_ref);
+
+CREATE INDEX IF NOT EXISTS idx_memberships_user_status_created ON memberships(user_id,status,created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_memberships_tenant_status_created ON memberships(tenant_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_leads_tenant_status_created ON leads(tenant_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_leads_tenant_followup ON leads(tenant_id,follow_up_at) WHERE follow_up_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_leads_tenant_assigned_status ON leads(tenant_id,assigned_user_id,status);
+CREATE INDEX IF NOT EXISTS idx_contacts_tenant_email ON contacts(tenant_id,email) WHERE email IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_contacts_tenant_phone ON contacts(tenant_id,phone) WHERE phone IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_conversations_tenant_provider_external ON conversations(tenant_id,provider,external_contact_id);
+CREATE INDEX IF NOT EXISTS idx_conversations_tenant_assigned_last ON conversations(tenant_id,assigned_user_id,last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_conversations_tenant_status_last ON conversations(tenant_id,status,last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_tenant_conversation_created_desc ON messages(tenant_id,conversation_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_messages_provider_tenant ON messages(provider_message_id,tenant_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_tenant_status_created ON tasks(tenant_id,status,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_tenant_created ON audit_logs(tenant_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_tenant_status_started ON automation_runs(tenant_id,status,started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_automation_runs_workflow_started ON automation_runs(tenant_id,workflow_id,started_at DESC);
