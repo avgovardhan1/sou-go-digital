@@ -41,3 +41,6 @@ CREATE INDEX IF NOT EXISTS idx_whatsapp_channels_tenant ON whatsapp_channels(ten
 
 CREATE TABLE IF NOT EXISTS whatsapp_customer_profiles (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,wa_id TEXT NOT NULL,profile_name TEXT,display_name TEXT,email TEXT,company TEXT,notes TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,wa_id));
 CREATE INDEX IF NOT EXISTS idx_wa_profiles_tenant ON whatsapp_customer_profiles(tenant_id,display_name);
+
+CREATE TABLE IF NOT EXISTS whatsapp_quick_replies (id TEXT PRIMARY KEY,tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,title TEXT NOT NULL,body TEXT NOT NULL,created_by TEXT REFERENCES users(id),created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,UNIQUE(tenant_id,title));
+CREATE INDEX IF NOT EXISTS idx_wa_quick_replies_tenant ON whatsapp_quick_replies(tenant_id,title);
