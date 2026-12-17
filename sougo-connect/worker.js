@@ -57,7 +57,7 @@ async function runAutomationEvent(e,tenantId,triggerType,eventRef,context={}){
  }
  return outcomes;
 }
-export default {async fetch(r,env){try{const u=new URL(r.url),p=u.pathname;const e={...env,DB:env.DB.withSession("first-primary")};if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}
+export default {async fetch(r,env){try{const u=new URL(r.url),p=u.pathname;const e={...env,DB:env.DB.withSession("first-primary")};if(r.method==="OPTIONS")return new Response(null,{status:204,headers:{"access-control-allow-origin":e.APP_ORIGIN||u.origin,"access-control-allow-credentials":"true","access-control-allow-methods":"GET,POST,PATCH,OPTIONS","access-control-allow-headers":"Content-Type"}});if(p.startsWith("/api/")&&r.method!=="GET"){const o=r.headers.get("origin");if(o&&o!==(e.APP_ORIGIN||u.origin))return err("Origin denied",403)}if(p==="/health"&&r.method==="GET"){const check=await e.DB.prepare("SELECT 1 AS ok").run();return j({ok:check.results?.[0]?.ok===1,service:"sougo-connect-api",database:"reachable",region:check.meta?.served_by_region||null,servedByPrimary:check.meta?.served_by_primary??null})}
 
 // Public Meta WhatsApp webhook: verification + signed event ingestion.
 if(p==="/webhooks/whatsapp"&&r.method==="GET"){
