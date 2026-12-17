@@ -42,6 +42,7 @@ if(p==="/webhooks/whatsapp"&&r.method==="POST"){
     const waId=String(msg.from||"");if(!waId||!msg.id)continue;
     const exists=await e.DB.prepare("SELECT id FROM messages WHERE provider_message_id=? AND tenant_id=?").bind(msg.id,tid).first();if(exists)continue;
     const profile=(value.contacts||[]).find(c=>String(c.wa_id||"")===waId)?.profile?.name||null;
+    await e.DB.prepare("INSERT INTO whatsapp_customer_profiles(id,tenant_id,wa_id,profile_name) VALUES(?,?,?,?) ON CONFLICT(tenant_id,wa_id) DO UPDATE SET profile_name=COALESCE(excluded.profile_name,whatsapp_customer_profiles.profile_name),updated_at=CURRENT_TIMESTAMP").bind(crypto.randomUUID(),tid,waId,profile).run();
     let conversation=await e.DB.prepare("SELECT id FROM conversations WHERE tenant_id=? AND provider='whatsapp' AND external_contact_id=? LIMIT 1").bind(tid,waId).first();
     if(!conversation){const cid=crypto.randomUUID();await e.DB.prepare("INSERT INTO conversations(id,tenant_id,provider,external_contact_id,contact_name,status,last_message_at) VALUES(?,?,'whatsapp',?,?,'open',CURRENT_TIMESTAMP)").bind(cid,tid,waId,profile).run();conversation={id:cid}}
     const bodyText=msg.text?.body||msg.button?.text||msg.interactive?.button_reply?.title||msg.interactive?.list_reply?.title||("["+String(msg.type||"message")+"]");
@@ -282,8 +283,24 @@ if(p.startsWith("/api/whatsapp/")){
  const tenant=await e.DB.prepare("SELECT id FROM tenants WHERE id=? AND status='active'").bind(tid).first();if(!tenant)return err("Workspace not found",404);
  const mod=await e.DB.prepare("SELECT enabled FROM tenant_modules WHERE tenant_id=? AND module_key='whatsapp'").bind(tid).first();if(mod?.enabled!==1)return err("WhatsApp module is disabled",403);
  if(p==="/api/whatsapp/conversations"&&r.method==="GET"){
-  const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,c.last_message_at,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c WHERE c.tenant_id=? AND c.provider='whatsapp' ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid).all();
+  const rows=await e.DB.prepare("SELECT c.id,c.external_contact_id,c.contact_name,c.status,c.assigned_user_id,au.name AS assigned_name,c.last_message_at,wp.display_name,wp.email AS customer_email,wp.company AS customer_company,wp.notes AS customer_notes,wp.profile_name,(SELECT body FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_message,(SELECT direction FROM messages m WHERE m.conversation_id=c.id AND m.tenant_id=c.tenant_id ORDER BY m.created_at DESC LIMIT 1) last_direction FROM conversations c LEFT JOIN users au ON au.id=c.assigned_user_id LEFT JOIN whatsapp_customer_profiles wp ON wp.tenant_id=c.tenant_id AND wp.wa_id=c.external_contact_id WHERE c.tenant_id=? AND c.provider='whatsapp' ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 200").bind(tid).all();
   return j({conversations:rows.results||[]});
+ }
+ const profileMatch=p.match(/^\\/api\\/whatsapp\\/conversations\\/([0-9a-f-]+)$/i);
+ if(profileMatch&&r.method==="PATCH"){
+  if(u.role!=="super_admin"&&!["tenant_admin","manager"].includes(u.tenantRole))return err("Manager or Workspace Admin permission required",403);
+  const conv=await e.DB.prepare("SELECT id,external_contact_id FROM conversations WHERE id=? AND tenant_id=? AND provider='whatsapp'").bind(profileMatch[1],tid).first();if(!conv)return err("Conversation not found",404);
+  const assigned=Object.prototype.hasOwnProperty.call(x,"assignedUserId")?(x.assignedUserId?String(x.assignedUserId):null):undefined;
+  if(assigned!==undefined&&assigned){const member=await e.DB.prepare("SELECT user_id FROM memberships WHERE tenant_id=? AND user_id=? AND status='active'").bind(tid,assigned).first();if(!member)return err("Assigned team member is not active in this workspace")}
+  if(assigned!==undefined)await e.DB.prepare("UPDATE conversations SET assigned_user_id=? WHERE id=? AND tenant_id=?").bind(assigned,conv.id,tid).run();
+  const fields=["displayName","email","company","notes"],values={};
+  for(const field of fields)if(Object.prototype.hasOwnProperty.call(x,field)){const value=x[field]===null?"":String(x[field]).trim();if(value.length>(field==="notes"?3000:field==="email"?254:120))return err("Customer profile field is too long");values[field]=value||null}
+  if(Object.keys(values).length){await e.DB.prepare("INSERT INTO whatsapp_customer_profiles(id,tenant_id,wa_id,display_name,email,company,notes) VALUES(?,?,?,?,?,?,?) ON CONFLICT(tenant_id,wa_id) DO UPDATE SET display_name=COALESCE(excluded.display_name,whatsapp_customer_profiles.display_name),email=COALESCE(excluded.email,whatsapp_customer_profiles.email),company=COALESCE(excluded.company,whatsapp_customer_profiles.company),notes=COALESCE(excluded.notes,whatsapp_customer_profiles.notes),updated_at=CURRENT_TIMESTAMP").bind(crypto.randomUUID(),tid,conv.external_contact_id,values.displayName||null,values.email||null,values.company||null,values.notes||null).run()}
+  await e.DB.prepare("INSERT INTO audit_logs(id,actor_user_id,tenant_id,action,target_type,target_id,metadata_json) VALUES(?,?,?,'whatsapp.conversation.updated','whatsapp_conversation',?,?)").bind(crypto.randomUUID(),u.id,tid,conv.id,JSON.stringify({assignedUserId:assigned===undefined?null:assigned,profileUpdated:Object.keys(values).length>0})).run();
+  return j({ok:true});
+ }
+ if(p==="/api/whatsapp/assignees"&&r.method==="GET"){
+  const q=await e.DB.prepare("SELECT u.id AS user_id,u.name,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.tenant_id=? AND m.status='active' AND u.status='active' ORDER BY u.name").bind(tid).all();return j({members:q.results||[]});
  }
  const cm=p.match(/^\/api\/whatsapp\/conversations\/([0-9a-f-]+)\/messages$/i);
  if(cm&&r.method==="GET"){
